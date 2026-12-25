@@ -1,0 +1,200 @@
+# @elberpg/ex-logger
+
+A `console` that also **sends your logs**. For Expo, React Native and web.  
+Set the URL and the headers, and use `L.info()` instead of `console.info()`. No dependencies and no native code, so it works in Expo Go.
+
+[![npm version](https://img.shields.io/npm/v/@elberpg/ex-logger.svg)](https://www.npmjs.com/package/@elberpg/ex-logger)
+[![license](https://img.shields.io/npm/l/@elberpg/ex-logger.svg)](./LICENSE)
+[![platform](https://img.shields.io/badge/platform-React%20Native%20%7C%20Expo%20%7C%20Web-blue.svg)](https://reactnative.dev)
+
+> **Spanish docs:** [README_ES.md](./README_ES.md)
+
+---
+
+## Preview
+
+What you see in your console:
+
+![The app console](./screenshots/console.png)
+
+What your server receives. The first attempt fails, it is tried again by itself, and the `token` arrives hidden:
+
+![The server](./screenshots/server.png)
+
+The demo on iPhone and Android. The list comes from the server, not from the app:
+
+![iPhone and Android](./screenshots/apps.png)
+
+---
+
+## Quick start
+
+```bash
+npm install @elberpg/ex-logger
+npx @elberpg/ex-logger
+```
+
+The second command creates `logger.ts` in your app (it never replaces a file). Set your URL and headers:
+
+```ts
+// logger.ts
+import { createLogger, http } from '@elberpg/ex-logger';
+
+export const L = createLogger({
+  types: {
+    payment: { icon: '💳' },
+  },
+  send: http({
+    url: process.env.EXPO_PUBLIC_LOGS_URL,
+    headers: { Authorization: 'Bearer …' },
+    retry: 3,
+  }),
+});
+```
+
+And use it in the whole app:
+
+```ts
+import { L } from './logger';
+
+L.log('Hello');
+L.info('Signed in', { userId: 7 });
+L.warn('Low battery', { level: 12 });
+L.error('Could not load the profile', error);
+L.payment('Paid', { id: 25 }); // yours
+```
+
+Your server receives a `POST` with `{ "logs": [ … ] }`. Each log looks like this:
+
+```json
+{
+  "id": "mjk3x0a1f8c2d9e0",
+  "time": "2026-12-24T18:30:00.000Z",
+  "type": "payment",
+  "level": "info",
+  "message": "Paid",
+  "data": { "id": 25 },
+  "platform": "ios",
+  "session": "mjk3wzy0b7a1c4d2"
+}
+```
+
+`error` (name, message and stack) and `context` are added when there are any.
+
+---
+
+## Your own types
+
+```ts
+types: {
+  payment: { icon: '💳' },
+  myError: { level: 'error' },
+}
+```
+
+They become `L.payment()` and `L.myError()`, with autocomplete. `level` is `debug`, `info` (default), `warn` or `error`.
+
+## Sending: `http`
+
+| Option | Default | What it does |
+|---|---|---|
+| `url` | — | Where the logs go. If it is empty, nothing is sent |
+| `headers` | — | An object, or a function (it can be async) if they change |
+| `method` | `'POST'` | |
+| `body` | `{ logs }` | `logs => …` to send the format your server expects |
+| `timeout` | `10000` | Longest wait for an answer, in ms |
+| `retry` | `3` | A number, or `{ times, delay, maxDelay }` |
+| `size` | `20` | How many logs go together at most |
+| `every` | `5000` | How long a log waits for others, in ms. Errors are sent at once |
+| `maxQueue` | `500` | Logs kept without a connection; after that, the oldest are dropped |
+| `storage` | memory | For example `AsyncStorage`: logs survive closing the app |
+| `storageKey` | the URL | Needed if two destinations share a URL |
+| `level`, `only` | all | Which logs are sent: `level: 'error'`, `only: ['payment']` |
+| `onError` | — | `(error, logs, dropped) => …` |
+
+```ts
+http({
+  url: 'https://my-api.com/logs',
+  headers: async () => ({ Authorization: `Bearer ${await getToken()}` }),
+  retry: { times: 5, delay: 1000, maxDelay: 30000 },
+  storage: AsyncStorage,
+})
+```
+
+**When it fails**
+
+| What happened | What it does |
+|---|---|
+| No connection or no answer | Retries, and then keeps the logs until there is a connection |
+| `408`, `425`, `429` or `5xx` | Retries, waiting longer every time (and respecting `Retry-After`). If all retries fail, that batch is dropped |
+| Another `4xx`, such as `401` | Does not retry: it would fail again. That batch is dropped |
+
+Waiting logs are also sent when the user leaves the app.
+
+## Interceptors
+
+They receive every log before it is sent. Return a log to change it, `false` to discard it, or nothing to let it through.
+
+```ts
+createLogger({
+  intercept: log => {
+    if (log.message.includes('ping')) return false;
+    return { ...log, message: `[shop] ${log.message}` };
+  },
+  send: http({ url }),
+});
+```
+
+## Sending it your way
+
+`send` also accepts a function, or a list with several destinations:
+
+```ts
+import { batch, createLogger, http } from '@elberpg/ex-logger';
+
+createLogger({
+  send: [
+    log => myAnalytics.track(log.type, log),       // one by one
+    batch(logs => axios.post('/logs', logs)),      // your client, with queue and retries
+    http({ url: alertsUrl, level: 'error' }),      // only errors
+  ],
+});
+```
+
+`batch` accepts the same options as `http` for the queue and the retries. If your function throws, it is tried again.
+
+## More data in every log
+
+```ts
+createLogger({ context: () => ({ screen: currentScreen }), send });
+
+L.setContext({ userId: 7 });              // from now on, for example after signing in
+L.with({ order: 25 }).info('Confirmed');  // only here
+```
+
+## The rest of `createLogger`
+
+| Option | Default | What it does |
+|---|---|---|
+| `console` | `true` | `false` prints nothing; `'warn'` prints from there up. `console: __DEV__` prints only in development |
+| `level` | `'debug'` | Ignores what is below, in the console and in what is sent |
+| `redact` | the usual ones | More keys to hide: `['taxId']`. `false` hides nothing |
+| `captureConsole` | `false` | Also sends what the app prints with `console` |
+| `captureErrors` | `false` | Also sends errors nobody caught |
+
+`L.flush()` sends now what is waiting. `L.stop()` stops sending and gives the console back.
+
+---
+
+## Good to know
+
+- **The headers travel inside your app**, and anyone can read them. Use a key that can only write logs.
+- **Private data**: keys such as `password`, `token`, `authorization` or `cardNumber` are sent as `[hidden]`. This looks at the names of the keys, not at the text of a message, and the console still shows everything.
+- **Duplicates**: if the server saves the logs but its answer is lost, they are sent again with the same `id`. Use it to ignore repeated ones.
+- **Crashes**: an error that closes the app may not have time to be sent. With `storage`, it is more likely to arrive the next time the app opens.
+- **Line numbers**: the console shows the line of the logger, not yours.
+- **Web**: your server must allow CORS. `localStorage` works as `storage`.
+
+## License
+
+MIT

@@ -1,0 +1,66 @@
+{
+  "name": "@elberpg/ex-logger",
+  "version": "1.0.0",
+  "description": "A console that also sends your logs: your own log types, a ready-made fetch sender with headers, batches and retries, and interceptors. For Expo, React Native and web, with no native dependencies.",
+  "main": "./lib/index.cjs",
+  "module": "./lib/index.mjs",
+  "types": "./lib/index.d.ts",
+  "react-native": "./src/index.ts",
+  "bin": {
+    "ex-logger": "lib/cli.cjs"
+  },
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "react-native": "./src/index.ts",
+      "import": "./lib/index.mjs",
+      "require": "./lib/index.cjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "sideEffects": false,
+  "files": [
+    "lib/",
+    "src/",
+    "README_ES.md",
+    "screenshots/",
+    "LICENSE",
+    "CHANGELOG.md"
+  ],
+  "scripts": {
+    "build": "node -e \"fs.rmSync('lib',{recursive:true,force:true})\" && tsup",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test \"tests/*.test.mjs\"",
+    "prepack": "npm run typecheck && npm run build && npm test"
+  },
+  "keywords": ["react-native", "expo", "logger", "logging", "logs", "console", "remote-logging", "fetch", "retry", "interceptor"],
+  "author": "elberpg",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/elber-code/ex-logger.git"
+  },
+  "homepage": "https://github.com/elber-code/ex-logger#readme",
+  "bugs": {
+    "url": "https://github.com/elber-code/ex-logger/issues"
+  },
+  "peerDependencies": {
+    "react-native": "*"
+  },
+  "peerDependenciesMeta": {
+    "react-native": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.3.0",
+    "esbuild": "^0.28.2",
+    "react-native": "0.88.0",
+    "tsup": "^9.0.0",
+    "typescript": "^6.0.3"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}
