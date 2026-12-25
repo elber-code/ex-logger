@@ -158,9 +158,19 @@ Lo que esté esperando también se envía cuando el usuario sale de la app.
 
 ```ts
 createLogger({
-  send: log => myAnalytics.track(log.type, log),
+  send: (log, args, extra) => myApi.save({ type: log.type, args, extra }),
 });
+
+L.error(error);                           // type: 'error', args: [error], extra: {}
+L.error(1, 2);                            // type: 'error', args: [1, 2],  extra: {}
+L.with({ screen: 'Pago' }).error(error);  // type: 'error', args: [error], extra: { screen: 'Pago' }
 ```
+
+- `log` es el log ya armado, listo para enviarse como JSON.
+- `args` es la lista de lo que recibió la llamada, de cualquier tipo y sin tocar.
+- `extra` es lo que recibió `L.with`, o `{}`.
+
+**Cuidado con `args` y `extra`**: van tal cual, así que ahí no se ocultan los datos privados, y un error convertido a JSON queda como `{}`. En `log` ya está resuelto.
 
 | Quieres… | Usa |
 |---|---|
@@ -169,7 +179,7 @@ createLogger({
 | Recibirlos en grupo, con cola y reintentos | `send: batch(logs => …)` |
 | Enviarlos a varios lugares | `send: [http({ url }), log => …]` |
 
-Cada log ya trae todo, también los datos extra:
+`log` ya trae todo, también los datos extra:
 
 ```ts
 send: log => {
@@ -182,7 +192,7 @@ send: log => {
 }
 ```
 
-En `batch`, `logs` es una lista de esos mismos logs.
+En `batch`, `logs` es una lista de esos mismos logs. No recibe `args` ni `extra`, porque los logs se guardan para reintentar.
 
 Con `batch` haces uno como `http`, a tu manera, y lo usas donde quieras:
 

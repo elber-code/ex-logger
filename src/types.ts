@@ -58,9 +58,22 @@ export interface Filter {
   only?: string[];
 }
 
+/**
+ * Receives each log, ready to be sent.
+ *
+ * - `args`: what the call received, of any type and untouched: `[1, 2]` in `L.error(1, 2)`.
+ *   Private data is not hidden here, only in `log`.
+ * - `extra`: what `L.with()` received, or `{}`.
+ */
+export type Send = (
+  log: LogEntry,
+  args: readonly unknown[],
+  extra: Readonly<Record<string, unknown>>,
+) => unknown;
+
 /** Your own destination, for example `{ level: 'error', send: log => … }`. */
 export interface Destination extends Filter {
-  send(log: LogEntry): unknown;
+  send: Send;
   /** Sends what is waiting. */
   flush?(): Promise<void>;
   stop?(): void;

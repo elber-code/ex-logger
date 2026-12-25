@@ -158,9 +158,19 @@ Waiting logs are also sent when the user leaves the app.
 
 ```ts
 createLogger({
-  send: log => myAnalytics.track(log.type, log),
+  send: (log, args, extra) => myApi.save({ type: log.type, args, extra }),
 });
+
+L.error(error);                              // type: 'error', args: [error], extra: {}
+L.error(1, 2);                               // type: 'error', args: [1, 2],  extra: {}
+L.with({ screen: 'Checkout' }).error(error); // type: 'error', args: [error], extra: { screen: 'Checkout' }
 ```
+
+- `log` is the finished log, ready to be sent as JSON.
+- `args` is the list of what the call received, of any type and untouched.
+- `extra` is what `L.with` received, or `{}`.
+
+**Careful with `args` and `extra`**: they come as they are, so private data is not hidden there, and an error turned into JSON becomes `{}`. In `log` that is already solved.
 
 | You want… | Use |
 |---|---|
@@ -169,7 +179,7 @@ createLogger({
 | To receive them in groups, with a queue and retries | `send: batch(logs => …)` |
 | To send them to several places | `send: [http({ url }), log => …]` |
 
-Each log already has everything, also the extra data:
+`log` already has everything, also the extra data:
 
 ```ts
 send: log => {
@@ -182,7 +192,7 @@ send: log => {
 }
 ```
 
-In `batch`, `logs` is a list of those same logs.
+In `batch`, `logs` is a list of those same logs. It does not receive `args` or `extra`, because the logs are kept to try again.
 
 With `batch` you make one like `http`, your way, and use it wherever you want:
 

@@ -2,7 +2,7 @@ import { captureConsole, print, warnOnce, type ConsoleMethod } from './console';
 import { onUncaught, platform } from './platform';
 import { checkResponse } from './response';
 import { PRIVATE_KEYS, createRedactor, toPlain, toPlainError } from './serialize';
-import type { BuiltInType, Context, Destination, Filter, Interceptor, Level, LogEntry, LogType, Prepare } from './types';
+import type { BuiltInType, Context, Destination, Filter, Interceptor, Level, LogEntry, LogType, Prepare, Send } from './types';
 
 export type LogMethod = (...args: unknown[]) => void;
 
@@ -23,7 +23,7 @@ export interface LoggerOptions<T extends string = never> {
   /** Your own types: `{ payment: { icon: '💳' } }` gives you `L.payment()`. */
   types?: Record<T, LogType> & Partial<Record<BuiltInType, LogType>>;
   /**
-   * Where the logs go: `http()`, your own function `log => …`, `batch(logs => …)` for your own
+   * Where the logs go: `http()`, your own function `(log, args, extra) => …`, `batch(logs => …)` for your own
    * with a queue and retries, or a list of them.
    */
   send?: SendTarget | SendTarget[];
@@ -45,7 +45,7 @@ export interface LoggerOptions<T extends string = never> {
   captureErrors?: boolean;
 }
 
-export type SendTarget = Destination | ((log: LogEntry) => unknown);
+export type SendTarget = Destination | Send;
 
 const LEVELS: Record<Level, number> = { debug: 0, info: 1, warn: 2, error: 3 };
 const BUILT_IN: Record<BuiltInType, Level> = { log: 'info', debug: 'debug', info: 'info', warn: 'warn', error: 'error' };
@@ -140,7 +140,7 @@ export function createLogger<T extends string = never>(options: LoggerOptions<T>
     for (const target of targets) {
       try {
         // Un destino propio puede ser async: su error tampoco debe llegar a la app.
-        Promise.resolve(target.send(log)).then(result => checkResponse(result)).catch(failure => warnOnce('a destination failed', failure));
+        Promise.resolve(target.send(log, args, own as Record<string, unknown>)).then(result => checkResponse(result)).catch(failure => warnOnce('a destination failed', failure));
       } catch (failure) {
         warnOnce('a destination failed', failure);
       }

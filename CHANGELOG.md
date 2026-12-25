@@ -3,6 +3,7 @@
 ## 1.1.0
 
 - Your own `send` with `fetch`: an answer such as `500` now counts as a failure, so `batch` tries it again. Before, those logs were taken as sent.
+- Your own `send` also receives what the call got, untouched, and what `L.with()` got: `(log, args, extra) => …`, the same as `prepare`.
 - A wrong `send` now says so when the logger is created.
 - The docs explain how to make your own `send`.
 - `npx @elberpg/ex-logger` no longer writes an `EXPO_PUBLIC_` variable in projects without Expo, where it is always empty and nothing was sent.

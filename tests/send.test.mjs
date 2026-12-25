@@ -52,3 +52,29 @@ test('objeto propio con filtros, y un send equivocado avisa al crear', () => {
   assert.deepEqual(sent, ['sí']);
   for (const send of ['https://mi-api.com', {}, [undefined]]) assert.throws(() => createLogger({ send }), /Each send must be/);
 });
+
+test('send recibe el log, los args tal cual y lo de with', () => {
+  const calls = [];
+  const L = createLogger({
+    console: false,
+    context: { app: 'tienda' },
+    intercept: log => ({ ...log, message: 'cambiado' }),
+    send: [(...values) => calls.push(values), { level: 'error', send: (log, args, extra) => calls.push([log, args, extra]) }],
+  });
+  const error = new TypeError('falló');
+  L.error(error);
+  L.error(1, 2);
+  L.with({ screen: 'Pago' }).with({ token: 'abc' }).error('texto', error, { id: 25 });
+  assert.equal(calls.length, 6);
+  for (const start of [0, 1]) {
+    const [first, second, third] = [calls[start], calls[start + 2], calls[start + 4]];
+    assert.equal(first[0].type, 'error');
+    assert.equal(first[0].message, 'cambiado');
+    assert.equal(first[1][0], error);
+    assert.deepEqual(first[2], {});
+    assert.deepEqual(second[1], [1, 2]);
+    assert.deepEqual(third[1], ['texto', error, { id: 25 }]);
+    assert.deepEqual(third[2], { screen: 'Pago', token: 'abc' });
+    assert.deepEqual(third[0].context, { app: 'tienda', screen: 'Pago', token: '[hidden]' });
+  }
+});
