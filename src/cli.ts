@@ -17,6 +17,8 @@ export const L = createLogger({
   types: {
     payment: { icon: '💳' },
   },
+  // Your own fields in what is sent. The console does not change.
+  // prepare: log => ({ errorType: log.error?.name }),
   send: http({
     // In your .env file: EXPO_PUBLIC_LOGS_URL=https://my-api.com/logs
     url: process.env.EXPO_PUBLIC_LOGS_URL,

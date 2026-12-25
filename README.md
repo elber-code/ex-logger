@@ -131,6 +131,35 @@ http({
 
 Waiting logs are also sent when the user leaves the app.
 
+## Prepare what is sent
+
+`prepare` receives each log and returns what you want to add to it: a name, the kind of error or anything you need. You keep writing a normal log and the console does not change.
+
+```ts
+createLogger({
+  prepare: (log, args) => ({
+    name: 'shop',
+    errorType: args.some(arg => arg instanceof ApiError) ? 'api' : log.error?.name,
+  }),
+  send: http({ url }),
+});
+
+L.error('Could not pay', error);
+```
+
+Your server receives the usual log plus yours:
+
+```json
+{ "type": "error", "message": "Could not pay", "name": "shop", "errorType": "api", … }
+```
+
+- `args` is what the call received, untouched. Use it to check the class of an error.
+- If you return a field that already exists, such as `message`, it is replaced. Anything `undefined` is not added.
+- It runs once, when the log is created, not on every retry. It cannot be async.
+- If it fails, the log is sent without your fields. Private keys are hidden here too.
+
+To add something to a single call, use [`L.with`](#more-data-in-every-log). To change the format of the whole request, use `body`.
+
 ## Interceptors
 
 They receive every log before it is sent. Return a log to change it, `false` to discard it, or nothing to let it through.

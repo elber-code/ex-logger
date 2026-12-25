@@ -1,7 +1,7 @@
 import { captureConsole, print, warnOnce, type ConsoleMethod } from './console';
 import { onUncaught, platform } from './platform';
 import { PRIVATE_KEYS, createRedactor, toPlain, toPlainError } from './serialize';
-import type { BuiltInType, Context, Destination, Filter, Interceptor, Level, LogEntry, LogType } from './types';
+import type { BuiltInType, Context, Destination, Filter, Interceptor, Level, LogEntry, LogType, Prepare } from './types';
 
 export type LogMethod = (...args: unknown[]) => void;
 
@@ -23,6 +23,8 @@ export interface LoggerOptions<T extends string = never> {
   types?: Record<T, LogType> & Partial<Record<BuiltInType, LogType>>;
   /** Where the logs go: `http()`, `batch()` or a function that receives each log. */
   send?: SendTarget | SendTarget[];
+  /** Adds your own fields to every log before it is sent. The console does not change. */
+  prepare?: Prepare;
   /** Receives every log before it is sent, to look at it, change it or discard it. */
   intercept?: Interceptor | Interceptor[];
   /** Prints in the console. `false` turns it off; a level prints from there up. `true` by default. */
@@ -113,6 +115,14 @@ export function createLogger<T extends string = never>(options: LoggerOptions<T>
       platform,
       session,
     };
+    if (options.prepare) {
+      try {
+        log = { ...log, ...(toPlain(options.prepare(log, args) ?? {}, isPrivate) as Partial<LogEntry>) };
+      } catch (failure) {
+        // Si falla, el log se envía sin lo agregado: es mejor que perderlo.
+        warnOnce('prepare failed', failure);
+      }
+    }
     for (const intercept of interceptors) {
       const result = intercept(log);
       if (result === false || result === null) return;

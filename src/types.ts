@@ -21,7 +21,16 @@ export interface LogEntry {
   platform: string;
   /** The same for all the logs since the app was opened. */
   session: string;
+  /** What `prepare` or an interceptor added. */
+  [key: string]: unknown;
 }
+
+/**
+ * Returns what to add to each log before it is sent: `log => ({ errorType: log.error?.name })`.
+ * A field that already exists, such as `message`, is replaced. `args` is what the call received,
+ * untouched, for example to check the class of an error.
+ */
+export type Prepare = (log: Readonly<LogEntry>, args: readonly unknown[]) => Record<string, unknown> | null | void;
 
 export interface LogType {
   /** How serious it is. `info` by default. */

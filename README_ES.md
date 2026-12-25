@@ -131,9 +131,38 @@ http({
 
 Lo que esté esperando también se envía cuando el usuario sale de la app.
 
+## Preparar lo que se envía
+
+`prepare` recibe cada log y devuelve lo que quieres agregarle: un nombre, el tipo de error o lo que necesites. Tú sigues escribiendo un log normal y la consola no cambia.
+
+```ts
+createLogger({
+  prepare: (log, args) => ({
+    name: 'tienda',
+    errorType: args.some(arg => arg instanceof ApiError) ? 'api' : log.error?.name,
+  }),
+  send: http({ url }),
+});
+
+L.error('No se pudo pagar', error);
+```
+
+Tu servidor recibe el log de siempre más lo tuyo:
+
+```json
+{ "type": "error", "message": "No se pudo pagar", "name": "tienda", "errorType": "api", … }
+```
+
+- `args` es lo que recibió la llamada, sin tocar. Sirve para revisar la clase de un error.
+- Si devuelves un campo que ya existe, como `message`, lo reemplaza. Lo que sea `undefined` no se agrega.
+- Se ejecuta una vez, al crear el log, y no en cada reintento. No puede ser async.
+- Si falla, el log se envía sin lo agregado. Las claves privadas también se ocultan aquí.
+
+Para agregar algo solo en una llamada, usa [`L.with`](#más-datos-en-cada-log). Para cambiar el formato del envío completo, usa `body`.
+
 ## Interceptores
 
-Reciben cada log antes de enviarlo. Regresa un log para cambiarlo, `false` para descartarlo, o nada para dejarlo pasar.
+Reciben cada log ya preparado, antes de enviarlo. Regresa un log para cambiarlo, `false` para descartarlo, o nada para dejarlo pasar.
 
 ```ts
 createLogger({
