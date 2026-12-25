@@ -1,4 +1,4 @@
-import type { LogEntry } from './types';
+import type { PlainError } from './types';
 
 const HIDDEN = '[hidden]';
 const MAX_DEPTH = 6;
@@ -53,8 +53,9 @@ export function toPlain(value: unknown, isPrivate: Walk['isPrivate']): unknown {
   return limited(isPrivate, walk => copy(value, walk, 0, []));
 }
 
-export function toPlainError(error: Error, isPrivate: Walk['isPrivate']): NonNullable<LogEntry['error']> {
-  return limited(isPrivate, walk => copyError(error, walk, 0, []));
+/** The arguments of a call: each one keeps all its levels. */
+export function toPlainArgs(args: unknown[], isPrivate: Walk['isPrivate']): unknown[] {
+  return limited(isPrivate, walk => args.map(arg => copy(arg, walk, 0, []) ?? null));
 }
 
 function copy(value: unknown, walk: Walk, depth: number, parents: unknown[]): unknown {
@@ -140,10 +141,10 @@ function group(pairs: Iterable<[unknown, unknown]>): Entry[] {
   return [...fields].map(([key, items]) => [key, () => (items.length === 1 ? items[0] : items)]);
 }
 
-function copyError(error: Error, walk: Walk, depth: number, parents: unknown[]): NonNullable<LogEntry['error']> {
+function copyError(error: Error, walk: Walk, depth: number, parents: unknown[]): PlainError {
   const inside = [...parents, error];
   const next = (item: unknown) => copy(item, walk, depth + 1, inside);
-  const result: NonNullable<LogEntry['error']> = {
+  const result: PlainError = {
     name: String(safely(() => error.name)),
     message: cut(String(safely(() => error.message))),
   };

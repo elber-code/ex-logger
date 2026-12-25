@@ -26,7 +26,7 @@ describe('envío', { concurrency: 1 }, () => {
     assert.equal(request.headers['content-type'], 'application/json');
     assert.equal(request.headers.authorization, 'Bearer abc');
     assert.equal(request.headers['x-app'], 'demo');
-    assert.deepEqual(JSON.parse(request.text).logs.map(log => [log.message, log.data]), [['uno', { a: 1 }], ['dos', undefined]]);
+    assert.deepEqual(JSON.parse(request.text).logs.map(log => [log.args[0], log.args[1]]), [['uno', { a: 1 }], ['dos', undefined]]);
   });
 
   test('headers que cambian, método y formato propio', async () => {
@@ -35,7 +35,7 @@ describe('envío', { concurrency: 1 }, () => {
     const L = loggerTo(server.url, {
       method: 'PUT',
       headers: async () => ({ Authorization: `Bearer ${++turn}`, 'Content-Type': 'text/plain' }),
-      body: logs => logs.map(log => log.message).join('\n'),
+      body: logs => logs.map(log => log.args[0]).join('\n'),
     });
     L.log('a'); L.log('b'); await L.flush();
     L.log('c'); await L.flush();
@@ -74,7 +74,7 @@ describe('envío', { concurrency: 1 }, () => {
   test('si se acaban los reintentos o el servidor lo rechaza, avisa y sigue con lo demás', async () => {
     await capturePrints(async () => {
       const failures = [];
-      const onError = (error, logs, dropped) => failures.push([error.status, logs.map(log => log.message), dropped]);
+      const onError = (error, logs, dropped) => failures.push([error.status, logs.map(log => log.args[0]), dropped]);
       const tired = await start([500, 500]);
       const L = loggerTo(tired.url, { size: 1, retry: { times: 1, ...FAST }, onError });
       L.log('perdido'); L.log('bien');

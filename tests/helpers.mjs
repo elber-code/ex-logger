@@ -24,7 +24,7 @@ export async function createServer(answers = [], extraHeaders = {}) {
     port,
     requests,
     /** Mensajes de los envíos que el servidor aceptó. */
-    received: () => requests.filter(item => item.status === 200).flatMap(item => JSON.parse(item.text).logs.map(log => log.message)),
+    received: () => requests.filter(item => item.status === 200).flatMap(item => JSON.parse(item.text).logs.map(log => log.args[0])),
     close: () => { server.closeAllConnections(); return new Promise(resolve => server.close(resolve)); },
   };
 }

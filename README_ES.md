@@ -1,7 +1,7 @@
 # @elberpg/ex-logger
 
 Una `console` que además **envía tus logs**. Para Expo, React Native y web.  
-Pones la URL y los headers, y usas `L.info()` en vez de `console.info()`. Sin dependencias ni código nativo, así que funciona en Expo Go.
+Pones la URL y los headers, y usas `L.info()` en vez de `console.info()`. Sin dependencias ni código nativo: funciona en Expo Go y en React Native puro, y no se rompe porque otra librería cambie de versión.
 
 [![npm version](https://img.shields.io/npm/v/@elberpg/ex-logger.svg)](https://www.npmjs.com/package/@elberpg/ex-logger)
 [![license](https://img.shields.io/npm/l/@elberpg/ex-logger.svg)](./LICENSE)
@@ -64,41 +64,40 @@ L.info('Sesión iniciada', { userId: 7 });
 L.warn('Poca batería', { level: 12 });
 L.error('No cargó el perfil', error);
 L.payment('Pago hecho', { id: 25 }); // tuyo
+L.with({ screen: 'Carrito' }).payment('Pago hecho', { id: 25 }); // con datos extra
 ```
 
-Tu servidor recibe un `POST` con `{ "logs": [ … ] }`. Cada log es así:
+Tu servidor recibe un `POST` con `{ "logs": [ … ] }`. Cada log es así, como el último:
 
 ```json
 {
   "id": "mjk3x0a1f8c2d9e0",
-  "time": "2026-12-24T18:30:00.000Z",
   "type": "payment",
+  "args": ["Pago hecho", { "id": 25 }],
+  "extra": { "screen": "Carrito" },
   "level": "info",
-  "message": "Pago hecho",
-  "data": { "id": 25 },
+  "time": "2026-12-25T18:30:00.000Z",
   "platform": "ios",
   "session": "mjk3wzy0b7a1c4d2"
 }
 ```
 
-Si los hay, se agregan `error` (nombre, mensaje y stack) y `context`.
+- `type` es el método que usaste.
+- `args` es lo que le pasaste, en el mismo orden.
+- `extra` son los datos de [`L.with`](#más-datos-en-cada-log). Solo aparece si hay.
 
 ## Qué puedes pasarle
 
 Lo mismo que a `console.log`: cualquier cosa, cuantas quieras y en cualquier orden.
 
-```ts
-L.log(user);
-L.info('Total', 5, [1, 2], { id: 25 });
-L.error(error);
-L.with({ screen: 'Pago' }).log(response, null, items);
-```
+| Lo que escribes | `type` | `args` | `extra` |
+|---|---|---|---|
+| `L.log('Hola')` | `log` | `["Hola"]` | |
+| `L.error(1, 2)` | `error` | `[1, 2]` | |
+| `L.error(error)` | `error` | `[{ "name": "TypeError", "message": "…", "stack": "…" }]` | |
+| `L.with({ screen: 'Pago' }).log(user, null)` | `log` | `[{ "id": 7 }, null]` | `{ "screen": "Pago" }` |
 
-| Lo que pasas | A dónde va |
-|---|---|
-| Textos, números, booleanos, `null`, `undefined` | `message`, juntos. Queda vacío si no hay ninguno |
-| Objetos, listas, `Map`, fechas, `FormData`, `Response`, funciones… | `data`: el valor si es uno, una lista si son varios |
-| El primer error | `error`. Si hay más, van en `data` |
+`Map`, fechas, `FormData`, `Response`, funciones y demás también llegan, convertidos a algo que JSON entiende.
 
 Lo muy grande se resume para no frenar la app: hasta 100 elementos por lista y 6 niveles, o menos niveles si hay más de 1000 objetos, como en un evento de React. Los archivos y bytes no se envían, solo qué son.
 
@@ -154,23 +153,13 @@ Lo que esté esperando también se envía cuando el usuario sale de la app.
 
 ## Tu propio `send`
 
-`http` ya viene hecho, pero `send` puede ser lo que tú quieras: una función que recibe cada log.
+`http` ya viene hecho, pero `send` puede ser lo que tú quieras: una función que recibe cada log, listo para JSON y con lo privado oculto.
 
 ```ts
 createLogger({
-  send: (log, args, extra) => myApi.save({ type: log.type, args, extra }),
+  send: ({ type, args, extra }) => myApi.save({ type, args, extra }),
 });
-
-L.error(error);                           // type: 'error', args: [error], extra: {}
-L.error(1, 2);                            // type: 'error', args: [1, 2],  extra: {}
-L.with({ screen: 'Pago' }).error(error);  // type: 'error', args: [error], extra: { screen: 'Pago' }
 ```
-
-- `log` es el log ya armado, listo para enviarse como JSON.
-- `args` es la lista de lo que recibió la llamada, de cualquier tipo y sin tocar.
-- `extra` es lo que recibió `L.with`, o `{}`.
-
-**Cuidado con `args` y `extra`**: van tal cual, así que ahí no se ocultan los datos privados, y un error convertido a JSON queda como `{}`. En `log` ya está resuelto.
 
 | Quieres… | Usa |
 |---|---|
@@ -178,21 +167,6 @@ L.with({ screen: 'Pago' }).error(error);  // type: 'error', args: [error], extra
 | Lo mismo, pero solo algunos | `send: { level: 'error', send: log => … }`, o con `only: ['payment']` |
 | Recibirlos en grupo, con cola y reintentos | `send: batch(logs => …)` |
 | Enviarlos a varios lugares | `send: [http({ url }), log => …]` |
-
-`log` ya trae todo, también los datos extra:
-
-```ts
-send: log => {
-  log.type;     // 'payment', el método que usaste
-  log.message;  // el texto
-  log.data;     // los objetos que pasaste
-  log.error;    // { name, message, stack }, si hubo un error
-  log.context;  // los datos extra: L.with(), L.setContext() y context
-  log.name;     // lo que agregue tu prepare, como un nombre
-}
-```
-
-En `batch`, `logs` es una lista de esos mismos logs. No recibe `args` ni `extra`, porque los logs se guardan para reintentar.
 
 Con `batch` haces uno como `http`, a tu manera, y lo usas donde quieras:
 
@@ -203,7 +177,7 @@ const discord = (url: string) =>
   batch((logs: LogEntry[]) => fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ content: logs.map(log => `${log.type}: ${log.message}`).join('\n') }),
+    body: JSON.stringify({ content: logs.map(log => `${log.type}: ${JSON.stringify(log.args)}`).join('\n') }),
   }), { level: 'error', retry: 3 });
 
 createLogger({ send: discord('https://…') });
@@ -213,6 +187,35 @@ createLogger({ send: discord('https://…') });
 - `batch` acepta las opciones de `http` para la cola, los reintentos y los filtros, desde `retry` hasta `onError`.
 - Una función sola no reintenta. Si falla, avisa una vez en la consola y tu app sigue.
 
+### Guardarlos en un archivo
+
+React Native no trae cómo escribir archivos, y esta librería no instala ninguna otra. Usa la que ya tengas. Por ejemplo, con `expo-file-system`:
+
+```ts
+import { File, Paths } from 'expo-file-system'; // npx expo install expo-file-system
+import { batch, createLogger } from '@elberpg/ex-logger';
+
+const file = new File(Paths.document, 'logs.txt');
+
+createLogger({
+  send: batch(logs => file.write(logs.map(log => JSON.stringify(log) + '\n').join(''), { append: true })),
+});
+```
+
+`batch` los escribe en orden, un log por línea. El archivo crece sin límite: bórralo de vez en cuando con `file.delete()`.
+
+## Dónde imprime y dónde envía
+
+La consola y el envío van por separado, y cada uno se puede apagar:
+
+| Quieres… | Usa |
+|---|---|
+| Solo enviar, sin consola | `console: false` |
+| Consola solo en desarrollo | `console: __DEV__` |
+| Consola solo desde advertencias | `console: 'warn'` |
+| Imprimir a tu manera | `console: (type, args, extra) => …`. Una función vacía no imprime nada |
+| Enviar solo en producción | `send: !__DEV__ && http({ url })` |
+
 ## Preparar lo que se envía
 
 `prepare` recibe cada log y devuelve lo que quieres agregarle: un nombre, el tipo de error o lo que necesites. Tú sigues escribiendo un log normal y la consola no cambia.
@@ -221,7 +224,7 @@ createLogger({ send: discord('https://…') });
 createLogger({
   prepare: (log, args, extra) => ({
     name: extra.name ?? 'tienda',
-    errorType: args.some(arg => arg instanceof ApiError) ? 'api' : log.error?.name,
+    errorType: args.some(arg => arg instanceof ApiError) ? 'api' : undefined,
   }),
   send: http({ url }),
 });
@@ -233,11 +236,11 @@ L.with({ name: 'pagos' }).error('No se pudo pagar', error); // name: 'pagos'
 Tu servidor recibe el log de siempre más lo tuyo. El primero queda así:
 
 ```json
-{ "type": "error", "message": "No se pudo pagar", "name": "tienda", "errorType": "api", … }
+{ "type": "error", "name": "tienda", "errorType": "api", "args": ["No se pudo pagar", { … }], … }
 ```
 
-- `log` es el log ya armado. `args` es la lista de lo que recibió la llamada, de cualquier tipo y sin tocar. `extra` es lo que recibió [`L.with`](#más-datos-en-cada-log), o `{}`.
-- Si devuelves un campo que ya existe, como `message`, lo reemplaza. Lo que sea `undefined` no se agrega.
+- `log` es el log ya armado. `args` y `extra` son los mismos que lleva dentro, pero sin tocar: un error sigue siendo un `Error`.
+- Si devuelves un campo que ya existe, como `args`, lo reemplaza. Lo que sea `undefined` no se agrega.
 - Se ejecuta una vez, al crear el log, y no en cada reintento. No puede ser async.
 - Si falla, el log se envía sin lo agregado. Las claves privadas también se ocultan aquí.
 
@@ -250,8 +253,8 @@ Reciben cada log ya preparado, antes de enviarlo. Regresa un log para cambiarlo,
 ```ts
 createLogger({
   intercept: log => {
-    if (log.message.includes('ping')) return false;
-    return { ...log, message: `[tienda] ${log.message}` };
+    if (log.args[0] === 'ping') return false;
+    return { ...log, version: '1.4.0' };
   },
   send: http({ url }),
 });
@@ -259,10 +262,12 @@ createLogger({
 
 ## Más datos en cada log
 
-```ts
-createLogger({ context: () => ({ screen: currentScreen }), send });
+Van en `extra`:
 
-L.setContext({ userId: 7 });               // de aquí en adelante, por ejemplo al iniciar sesión
+```ts
+createLogger({ extra: () => ({ screen: currentScreen }), send });
+
+L.setExtra({ userId: 7 });                 // de aquí en adelante, por ejemplo al iniciar sesión
 L.with({ order: 25 }).info('Confirmado');  // solo aquí
 ```
 
@@ -270,7 +275,7 @@ L.with({ order: 25 }).info('Confirmado');  // solo aquí
 
 | Opción | Por defecto | Qué hace |
 |---|---|---|
-| `console` | `true` | `false` no imprime nada; `'warn'` imprime de ahí para arriba. `console: __DEV__` imprime solo en desarrollo |
+| `console` | `true` | [Qué imprime](#dónde-imprime-y-dónde-envía): `false`, un nivel o tu propia función |
 | `level` | `'debug'` | Ignora lo que esté por debajo, en la consola y en lo que se envía |
 | `redact` | las comunes | Más claves para ocultar: `['curp']`. `false` no oculta nada |
 | `captureConsole` | `false` | También envía lo que la app imprime con `console` |

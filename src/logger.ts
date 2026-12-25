@@ -1,16 +1,16 @@
 import { captureConsole, print, warnOnce, type ConsoleMethod } from './console';
 import { onUncaught, platform } from './platform';
 import { checkResponse } from './response';
-import { PRIVATE_KEYS, createRedactor, toPlain, toPlainError } from './serialize';
-import type { BuiltInType, Context, Destination, Filter, Interceptor, Level, LogEntry, LogType, Prepare, Send } from './types';
+import { PRIVATE_KEYS, createRedactor, toPlain, toPlainArgs } from './serialize';
+import type { BuiltInType, Destination, Fields, Filter, Interceptor, Level, LogEntry, LogType, Prepare, Print } from './types';
 
 export type LogMethod = (...args: unknown[]) => void;
 
 export interface LoggerActions<T extends string> {
   /** A logger that adds this data to its logs: `L.with({ screen: 'Home' })`. */
-  with(context: Context): Logger<T>;
+  with(extra: Fields): Logger<T>;
   /** Adds data to all the logs from now on, for example after signing in. `undefined` removes it. */
-  setContext(context: Context): void;
+  setExtra(extra: Fields): void;
   /** Sends now what is waiting. */
   flush(): Promise<void>;
   /** Stops sending and gives the console back. */
@@ -23,20 +23,23 @@ export interface LoggerOptions<T extends string = never> {
   /** Your own types: `{ payment: { icon: '💳' } }` gives you `L.payment()`. */
   types?: Record<T, LogType> & Partial<Record<BuiltInType, LogType>>;
   /**
-   * Where the logs go: `http()`, your own function `(log, args, extra) => …`, `batch(logs => …)` for your own
-   * with a queue and retries, or a list of them.
+   * Where the logs go: `http()`, your own function `log => …`, `batch(logs => …)` for your own
+   * with a queue and retries, or a list of them. `false` sends nothing: `!__DEV__ && http()`.
    */
-  send?: SendTarget | SendTarget[];
+  send?: SendTarget | Off | (SendTarget | Off)[];
   /** Adds your own fields to every log before it is sent. The console does not change. */
   prepare?: Prepare;
   /** Receives every log before it is sent, to look at it, change it or discard it. */
   intercept?: Interceptor | Interceptor[];
-  /** Prints in the console. `false` turns it off; a level prints from there up. `true` by default. */
-  console?: boolean | Level;
+  /**
+   * Prints in the console. `false` turns it off, a level prints from there up, and a function
+   * prints your way: `(type, args, extra) => …`. `true` by default.
+   */
+  console?: boolean | Level | Print;
   /** Ignores the logs below this level, in the console and in what is sent. */
   level?: Level;
   /** Data for all the logs. A function is read on every log. */
-  context?: Context | (() => Context);
+  extra?: Fields | (() => Fields);
   /** More private keys to hide in what is sent, besides the usual ones. `false` hides nothing. */
   redact?: string[] | false;
   /** Also sends what the app prints with `console`. */
@@ -45,11 +48,13 @@ export interface LoggerOptions<T extends string = never> {
   captureErrors?: boolean;
 }
 
-export type SendTarget = Destination | Send;
+type Off = false | null | undefined;
+
+export type SendTarget = Destination | ((log: LogEntry) => unknown);
 
 const LEVELS: Record<Level, number> = { debug: 0, info: 1, warn: 2, error: 3 };
 const BUILT_IN: Record<BuiltInType, Level> = { log: 'info', debug: 'debug', info: 'info', warn: 'warn', error: 'error' };
-const RESERVED = ['with', 'setContext', 'flush', 'stop'];
+const RESERVED = ['with', 'setExtra', 'flush', 'stop'];
 
 const isBuiltIn = (type: string): type is BuiltInType => Object.prototype.hasOwnProperty.call(BUILT_IN, type);
 const toList = <Item>(value: Item | Item[] | undefined): Item[] =>
@@ -75,7 +80,8 @@ export function createLogger<T extends string = never>(options: LoggerOptions<T>
   checkLevel(level, 'level');
   if (typeof output === 'string') checkLevel(output, 'console');
 
-  const destinations = toList(options.send).map((target): Destination => (typeof target === 'function' ? { send: target } : target));
+  const targets = toList(options.send).filter(target => target !== false && target !== null && target !== undefined);
+  const destinations = targets.map((target): Destination => (typeof target === 'function' ? { send: target } : target));
   for (const target of destinations) {
     if (typeof target?.send !== 'function') {
       throw new Error('[ex-logger] Each send must be a function, http(), batch() or an object with a send function.');
@@ -87,46 +93,59 @@ export function createLogger<T extends string = never>(options: LoggerOptions<T>
   }
   const interceptors = toList(options.intercept);
   const isPrivate = options.redact === false ? () => false : createRedactor([...PRIVATE_KEYS, ...(options.redact ?? [])]);
-  let shared: Context = {};
+  let shared: Fields = {};
+  let reporting = false;
 
   const accepts = ({ level: minimum, only }: Filter, type: string, current: Level) =>
     (minimum === undefined || LEVELS[current] >= LEVELS[minimum]) && (only === undefined || only.includes(type));
 
-  function show(type: string, args: unknown[]): void {
+  const readExtra = (own: Fields): Record<string, unknown> => {
+    const base = typeof options.extra === 'function' ? options.extra() : options.extra;
+    return { ...base, ...shared, ...own };
+  };
+
+  function show(type: string, args: unknown[], own: Fields): void {
     const { level: current, icon } = types.get(type)!;
+    if (typeof output === 'function') {
+      // Lo que imprima esta función es el mismo log: captureConsole no debe enviarlo otra vez.
+      const before = reporting;
+      reporting = true;
+      try {
+        output(type, args, readExtra(own));
+      } catch (failure) {
+        warnOnce('your console function failed', failure);
+      } finally {
+        reporting = before;
+      }
+      return;
+    }
     if (output === false || (typeof output === 'string' && LEVELS[current] < LEVELS[output])) return;
     const method: ConsoleMethod = isBuiltIn(type) ? type : current === 'info' ? 'log' : current;
     const label = isBuiltIn(type) ? icon : [icon, `[${type}]`].filter(Boolean).join(' ');
     print(method, label ? [label, ...args] : args);
   }
 
-  function emit(type: string, args: unknown[], own: Context): void {
+  function emit(type: string, args: unknown[], own: Fields): void {
     const { level: current } = types.get(type)!;
     const targets = destinations.filter(target => accepts(target, type, current));
     if (targets.length === 0 && interceptors.length === 0) return;
 
-    const isObject = (arg: unknown) => (typeof arg === 'object' && arg !== null) || typeof arg === 'function';
-    const error = args.find((arg): arg is Error => arg instanceof Error);
-    const objects = args.filter(arg => isObject(arg) && arg !== error);
-    const texts = args.filter(arg => !isObject(arg));
-    const base = typeof options.context === 'function' ? options.context() : options.context;
-    const context = toPlain({ ...base, ...shared, ...own }, isPrivate) as Record<string, unknown>;
+    const extra = readExtra(own);
+    const plainExtra = toPlain(extra, isPrivate) as Record<string, unknown>;
 
     let log: LogEntry = {
       id: createId(),
-      time: new Date().toISOString(),
       type,
+      args: toPlainArgs(args, isPrivate),
+      ...(Object.keys(plainExtra).length > 0 ? { extra: plainExtra } : {}),
       level: current,
-      message: toPlain(texts.map(String).join(' '), isPrivate) as string || error?.message || '',
-      ...(objects.length > 0 ? { data: toPlain(objects.length === 1 ? objects[0] : objects, isPrivate) } : {}),
-      ...(error ? { error: toPlainError(error, isPrivate) } : {}),
-      ...(Object.keys(context).length > 0 ? { context } : {}),
+      time: new Date().toISOString(),
       platform,
       session,
     };
     if (options.prepare) {
       try {
-        log = { ...log, ...(toPlain(options.prepare(log, args, own as Record<string, unknown>) ?? {}, isPrivate) as Partial<LogEntry>) };
+        log = { ...log, ...(toPlain(options.prepare(log, args, extra) ?? {}, isPrivate) as Partial<LogEntry>) };
       } catch (failure) {
         // Si falla, el log se envía sin lo agregado: es mejor que perderlo.
         warnOnce('prepare failed', failure);
@@ -140,7 +159,7 @@ export function createLogger<T extends string = never>(options: LoggerOptions<T>
     for (const target of targets) {
       try {
         // Un destino propio puede ser async: su error tampoco debe llegar a la app.
-        Promise.resolve(target.send(log, args, own as Record<string, unknown>)).then(result => checkResponse(result)).catch(failure => warnOnce('a destination failed', failure));
+        Promise.resolve(target.send(log)).then(result => checkResponse(result)).catch(failure => warnOnce('a destination failed', failure));
       } catch (failure) {
         warnOnce('a destination failed', failure);
       }
@@ -148,9 +167,9 @@ export function createLogger<T extends string = never>(options: LoggerOptions<T>
   }
 
   /** A log must never break the app. */
-  function handle(type: string, args: unknown[], own: Context, visible: boolean): void {
+  function handle(type: string, args: unknown[], own: Fields, visible: boolean): void {
     if (LEVELS[types.get(type)!.level] < LEVELS[level]) return;
-    if (visible) show(type, args);
+    if (visible) show(type, args, own);
     try {
       emit(type, args, own);
     } catch (failure) {
@@ -159,7 +178,6 @@ export function createLogger<T extends string = never>(options: LoggerOptions<T>
   }
 
   const cleanups: (() => void)[] = [];
-  let reporting = false;
   if (options.captureConsole) {
     cleanups.push(captureConsole((method, args) => {
       if (!reporting) handle(method, args, {}, false);
@@ -179,10 +197,10 @@ export function createLogger<T extends string = never>(options: LoggerOptions<T>
     await Promise.all(destinations.map(target => target.flush?.()));
   };
 
-  function build(own: Context): Logger<T> {
+  function build(own: Fields): Logger<T> {
     const logger: Record<string, unknown> = {
-      with: (context: Context) => build({ ...own, ...context }),
-      setContext: (context: Context) => { shared = { ...shared, ...context }; },
+      with: (extra: Fields) => build({ ...own, ...extra }),
+      setExtra: (extra: Fields) => { shared = { ...shared, ...extra }; },
       flush,
       stop: () => {
         for (const cleanup of cleanups.splice(0)) cleanup();

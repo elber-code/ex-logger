@@ -46,35 +46,25 @@ test('función propia: avisa si el servidor contesta mal, y { ok: false } propio
 
 test('objeto propio con filtros, y un send equivocado avisa al crear', () => {
   const sent = [];
-  const L = createLogger({ console: false, send: { level: 'error', send: log => sent.push(log.message) } });
+  const L = createLogger({ console: false, send: { level: 'error', send: log => sent.push(log.args[0]) } });
   L.info('no');
   L.error('sí');
   assert.deepEqual(sent, ['sí']);
-  for (const send of ['https://mi-api.com', {}, [undefined]]) assert.throws(() => createLogger({ send }), /Each send must be/);
+  for (const send of ['https://mi-api.com', {}, [5]]) assert.throws(() => createLogger({ send }), /Each send must be/);
 });
 
-test('send recibe el log, los args tal cual y lo de with', () => {
+test('mi propio send recibe tipo, args, extra y lo de prepare, listo para JSON', () => {
   const calls = [];
   const L = createLogger({
     console: false,
-    context: { app: 'tienda' },
-    intercept: log => ({ ...log, message: 'cambiado' }),
-    send: [(...values) => calls.push(values), { level: 'error', send: (log, args, extra) => calls.push([log, args, extra]) }],
+    extra: { app: 'tienda' },
+    prepare: (log, args, extra) => ({ name: extra.name ?? 'general' }),
+    send: ({ type, name, args, extra, level }) => calls.push({ type, name, args, extra, level }),
   });
-  const error = new TypeError('falló');
-  L.error(error);
   L.error(1, 2);
-  L.with({ screen: 'Pago' }).with({ token: 'abc' }).error('texto', error, { id: 25 });
-  assert.equal(calls.length, 6);
-  for (const start of [0, 1]) {
-    const [first, second, third] = [calls[start], calls[start + 2], calls[start + 4]];
-    assert.equal(first[0].type, 'error');
-    assert.equal(first[0].message, 'cambiado');
-    assert.equal(first[1][0], error);
-    assert.deepEqual(first[2], {});
-    assert.deepEqual(second[1], [1, 2]);
-    assert.deepEqual(third[1], ['texto', error, { id: 25 }]);
-    assert.deepEqual(third[2], { screen: 'Pago', token: 'abc' });
-    assert.deepEqual(third[0].context, { app: 'tienda', screen: 'Pago', token: '[hidden]' });
-  }
+  L.with({ name: 'pagos' }).with({ token: 'abc' }).error('texto', new TypeError('falló'), { password: 'x' });
+  assert.deepEqual(calls[0], { type: 'error', name: 'general', args: [1, 2], extra: { app: 'tienda' }, level: 'error' });
+  const [text, error, data] = JSON.parse(JSON.stringify(calls[1].args));
+  assert.deepEqual([text, error.name, error.message, data], ['texto', 'TypeError', 'falló', { password: '[hidden]' }]);
+  assert.deepEqual([calls[1].name, calls[1].extra], ['pagos', { app: 'tienda', name: 'pagos', token: '[hidden]' }]);
 });

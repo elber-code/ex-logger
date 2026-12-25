@@ -46,13 +46,13 @@ test('React Native: segundo plano y errores no controlados', async () => {
     assert.equal(sent.length, 0);
     changeState('background');
     await wait(5);
-    assert.deepEqual(sent.map(log => [log.message, log.platform]), [['espera', 'ios']], 'al salir de la app se envía');
+    assert.deepEqual(sent.map(log => [log.args[0], log.platform]), [['espera', 'ios']], 'al salir de la app se envía');
 
     globalHandler(new Error('fatal'), true);
     await wait(5);
     rejections.onUnhandled(1, new Error('promesa'));
     await wait(5);
-    assert.deepEqual(sent.slice(1).map(log => [log.message, log.context]), [
+    assert.deepEqual(sent.slice(1).map(log => [log.args[0].message, log.extra]), [
       ['fatal', { uncaught: true, fatal: true }],
       ['promesa', { uncaught: true, fatal: false }],
     ], 'una sola vez cada uno');

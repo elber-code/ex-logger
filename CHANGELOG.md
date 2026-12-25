@@ -1,12 +1,17 @@
 # Changelog
 
-## 1.1.0
+## 2.0.0
 
+What is sent is simpler. **Your server receives a different format**, so update it before you upgrade.
+
+- Each log has `type`, `args` and `extra`. `args` is what the call received, in the same order, and replaces `message`, `data` and `error`.
+- `context` is now `extra`, and `L.setContext()` is now `L.setExtra()`.
+- In `prepare`, `extra` also includes the data of all the logs, not only that of `L.with()`.
+- `console` also accepts your own function: `(type, args, extra) => …`. An empty one prints nothing.
+- `send` can be `false`, to send only in some environments: `!__DEV__ && http({ url })`.
 - Your own `send` with `fetch`: an answer such as `500` now counts as a failure, so `batch` tries it again. Before, those logs were taken as sent.
-- Your own `send` also receives what the call got, untouched, and what `L.with()` got: `(log, args, extra) => …`, the same as `prepare`.
-- A wrong `send` now says so when the logger is created.
-- The docs explain how to make your own `send`.
 - `npx @elberpg/ex-logger` no longer writes an `EXPO_PUBLIC_` variable in projects without Expo, where it is always empty and nothing was sent.
+- A wrong `send` now says so when the logger is created.
 
 ## 1.0.0
 

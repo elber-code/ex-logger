@@ -6,17 +6,15 @@ const { createLogger } = library;
 const logs = [];
 const L = createLogger({ console: false, send: log => { logs.push(log); } });
 const sent = (...args) => { L.info(...args); return logs.at(-1); };
-const dataOf = value => sent(value).data;
+const dataOf = value => sent(value).args[0];
 
-test('valores sencillos van en el mensaje, como en la consola', () => {
-  assert.equal(sent('Total', 5, false, null, undefined, 10n, Symbol('s'), NaN).message, 'Total 5 false null undefined 10 Symbol(s) NaN');
-  assert.equal(sent(undefined).message, 'undefined');
-  assert.equal(sent(0).message, '0');
-  assert.equal(sent().message, '');
-  assert.ok(!('data' in sent('solo texto')));
+test('valores sencillos llegan igual, y lo que JSON no tiene, como texto', () => {
+  assert.deepEqual(sent('Total', 5, false, null).args, ['Total', 5, false, null]);
+  assert.deepEqual(sent(undefined, 10n, Symbol('s'), NaN).args, [null, '10', 'Symbol(s)', 'NaN']);
+  assert.deepEqual(sent().args, []);
 });
 
-test('todo lo demás va en data', () => {
+test('cualquier otra cosa llega como JSON', () => {
   class User { id = 1; }
   assert.deepEqual(dataOf({ a: 1 }), { a: 1 });
   assert.deepEqual(dataOf([1, 'b', { c: 2 }]), [1, 'b', { c: 2 }]);
@@ -61,10 +59,8 @@ test('en React Native, FormData guarda sus campos en _parts y lo privado tambié
 test('mezclas en cualquier orden, también con with y tipos propios', async () => {
   const first = new Error('uno');
   const log = sent({ a: 1 }, 'hola', first, [2], 3, new Error('dos'));
-  assert.equal(log.message, 'hola 3');
-  assert.equal(log.error.message, 'uno');
-  assert.deepEqual(log.data.slice(0, 2), [{ a: 1 }, [2]]);
-  assert.equal(log.data[2].message, 'dos');
+  assert.deepEqual([log.args[0], log.args[1], log.args[3], log.args[4]], [{ a: 1 }, 'hola', [2], 3]);
+  assert.deepEqual([log.args[2].message, log.args[5].message], ['uno', 'dos']);
 
   const own = createLogger({ types: { payment: {} }, send: item => { logs.push(item); } });
   const args = [{ id: 25 }, [1], null, 7];
@@ -74,7 +70,7 @@ test('mezclas en cualquier orden, también con with y tipos propios', async () =
   });
   assert.deepEqual(prints, [['log', ...args], ['log', '[payment]', ...args]]);
   for (const item of logs.slice(-2)) {
-    assert.deepEqual([item.message, item.data, item.context], ['null 7', [{ id: 25 }, [1]], { screen: 'Pago' }]);
+    assert.deepEqual([item.args, item.extra], [args, { screen: 'Pago' }]);
   }
 });
 

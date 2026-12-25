@@ -1,6 +1,6 @@
 {
   "name": "@elberpg/ex-logger",
-  "version": "1.1.0",
+  "version": "2.0.0",
   "description": "A console that also sends your logs: your own log types, a ready-made fetch sender with headers, batches and retries, and interceptors. For Expo, React Native and web, with no native dependencies.",
   "main": "./lib/index.cjs",
   "module": "./lib/index.mjs",

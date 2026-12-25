@@ -8,22 +8,22 @@ const collect = (options = {}) => {
   return { logs, L: createLogger({ console: false, send: log => { logs.push(log); }, ...options }) };
 };
 
-test('separa texto, datos y error, y pone lo demás', () => {
+test('envía el tipo, los args en orden y lo demás', () => {
   const { logs, L } = collect();
   L.info('Total', 5, true, { id: 1 });
   L.error('Falló', Object.assign(new TypeError('sin red'), { code: 'E1' }));
-  L.log({ a: 1 }, [2]);
-  L.error(new Error('solo error'));
-  assert.equal(logs[0].message, 'Total 5 true');
-  assert.deepEqual(logs[0].data, { id: 1 });
+  L.error(1, 2);
+  L.log();
+  assert.deepEqual(logs[0].args, ['Total', 5, true, { id: 1 }]);
+  assert.deepEqual(Object.keys(logs[0]).sort(), ['args', 'id', 'level', 'platform', 'session', 'time', 'type']);
   assert.equal(logs[0].platform, 'node');
   assert.ok(!Number.isNaN(Date.parse(logs[0].time)));
-  assert.equal(logs[1].message, 'Falló');
-  assert.equal(logs[1].error.name, 'TypeError');
-  assert.equal(logs[1].error.code, 'E1');
-  assert.match(logs[1].error.stack, /sin red/);
-  assert.deepEqual(logs[2].data, [{ a: 1 }, [2]]);
-  assert.equal(logs[3].message, 'solo error');
+  const [text, error] = logs[1].args;
+  assert.equal(text, 'Falló');
+  assert.deepEqual([error.name, error.message, error.code], ['TypeError', 'sin red', 'E1']);
+  assert.match(error.stack, /sin red/);
+  assert.deepEqual([logs[2].type, logs[2].args], ['error', [1, 2]]);
+  assert.deepEqual(logs[3].args, []);
   assert.equal(new Set(logs.map(log => log.id)).size, 4);
   assert.equal(new Set(logs.map(log => log.session)).size, 1);
 });
@@ -59,7 +59,7 @@ test('niveles y filtros por destino', async () => {
       level: 'info',
       console: 'warn',
       types: { payment: {} },
-      send: [{ level: 'error', send: log => errors.push(log.message) }, { only: ['payment'], send: log => some.push(log.message) }],
+      send: [{ level: 'error', send: log => errors.push(log.args[0]) }, { only: ['payment'], send: log => some.push(log.args[0]) }],
     });
     L.debug('a'); L.info('b'); L.warn('c'); L.error('d'); L.payment('e');
   });
@@ -71,25 +71,25 @@ test('interceptores: mirar, cambiar y descartar, en orden', () => {
   const seen = [];
   const { logs, L } = collect({
     intercept: [
-      log => { seen.push(log.message); },
-      log => (log.message === 'no' ? false : { ...log, message: log.message.toUpperCase() }),
+      log => { seen.push(log.args[0]); },
+      log => (log.args[0] === 'no' ? false : { ...log, args: [log.args[0].toUpperCase()] }),
     ],
   });
   L.log('si'); L.log('no');
   assert.deepEqual(seen, ['si', 'no']);
-  assert.deepEqual(logs.map(log => log.message), ['SI']);
+  assert.deepEqual(logs.map(log => log.args[0]), ['SI']);
 });
 
-test('contexto: fijo, por función, setContext y with', () => {
+test('extra: fijo, por función, setExtra y with', () => {
   let screen = 'Inicio';
-  const { logs, L } = collect({ context: () => ({ screen }) });
+  const { logs, L } = collect({ extra: () => ({ screen }) });
   L.log('1');
   screen = 'Pago';
-  L.setContext({ userId: 7, token: 'abc' });
+  L.setExtra({ userId: 7, token: 'abc' });
   L.with({ step: 2 }).with({ part: 'b' }).log('2');
-  L.setContext({ userId: undefined });
+  L.setExtra({ userId: undefined });
   L.log('3');
-  assert.deepEqual(logs.map(log => log.context), [
+  assert.deepEqual(logs.map(log => log.extra), [
     { screen: 'Inicio' },
     { screen: 'Pago', userId: 7, token: '[hidden]', step: 2, part: 'b' },
     { screen: 'Pago', token: '[hidden]' },
@@ -101,13 +101,13 @@ test('oculta datos privados en lo que envía, no en la consola', async () => {
   const { logs, L } = collect({ console: true, redact: ['curp'] });
   const prints = await capturePrints(() => L.log(data));
   assert.equal(prints[0][1], data);
-  assert.deepEqual(logs[0].data, {
+  assert.deepEqual(logs[0].args[0], {
     password: '[hidden]', accessToken: '[hidden]', 'api-key': '[hidden]',
     user: { Card_Number: '[hidden]', name: 'Ana', curp: '[hidden]' },
   });
   const open = collect({ redact: false });
   open.L.log({ password: 'x' });
-  assert.deepEqual(open.logs[0].data, { password: 'x' });
+  assert.deepEqual(open.logs[0].args[0], { password: 'x' });
 });
 
 test('acepta cualquier cosa y guarda una copia', () => {
@@ -123,13 +123,14 @@ test('acepta cualquier cosa y guarda una copia', () => {
   L.log(live);
   live.count = 2;
   assert.doesNotThrow(() => JSON.stringify(logs));
-  assert.equal(logs[0].data[0].self, '[circular]');
-  assert.deepEqual(logs[0].data[2], { k: '1' });
-  assert.equal(logs[0].data[5], '1970-01-01T00:00:00.000Z');
-  assert.equal(logs[1].data.length, 101);
-  assert.equal(logs[2].message.length, 10_001);
-  assert.equal(logs[3].error.cause.message, 'dos');
-  assert.deepEqual(logs[4].data, { count: 1 });
+  assert.equal(logs[0].args[0].self, '[circular]');
+  assert.deepEqual(logs[0].args[2], { k: '1' });
+  assert.equal(logs[0].args[5], '1970-01-01T00:00:00.000Z');
+  assert.deepEqual(logs[0].args.slice(6), ['Invalid Date', { bad: '[unreadable]' }, 'Symbol(s)', 'NaN', null, null]);
+  assert.equal(logs[1].args[0].length, 101);
+  assert.equal(logs[2].args[0].length, 10_001);
+  assert.equal(logs[3].args[0].cause.message, 'dos');
+  assert.deepEqual(logs[4].args[0], { count: 1 });
 });
 
 test('nada de lo que falle adentro llega a la app', async () => {
@@ -141,7 +142,7 @@ test('nada de lo que falle adentro llega a la app', async () => {
     assert.doesNotThrow(() => L.log('sigue'));
     await wait(5);
     assert.equal(good.length, 1);
-    const broken = createLogger({ send: () => {}, intercept: () => { throw new Error('c'); }, context: () => { throw new Error('d'); } });
+    const broken = createLogger({ send: () => {}, intercept: () => { throw new Error('c'); }, extra: () => { throw new Error('d'); } });
     assert.doesNotThrow(() => broken.log('sigue'));
   });
 });
@@ -149,14 +150,14 @@ test('nada de lo que falle adentro llega a la app', async () => {
 test('captureConsole envía sin repetir, sin ciclos y se puede quitar', async () => {
   const prints = await capturePrints(async () => {
     const before = console.log;
-    const { logs, L } = collect({ console: true, captureConsole: true, send: log => { logs2.push(log.message); console.log('desde el destino'); } });
+    const { logs, L } = collect({ console: true, captureConsole: true, send: log => { logs2.push(log.args[0]); console.log('desde el destino'); } });
     const logs2 = [];
     console.log('hola', { a: 1 });
     L.info('directo');
     assert.deepEqual(logs2, ['hola', 'directo', 'desde el destino']);
     // Volver a ejecutar logger.ts en desarrollo no envuelve la consola dos veces.
     const again = [];
-    const second = createLogger({ captureConsole: true, send: log => { again.push(log.message); } });
+    const second = createLogger({ captureConsole: true, send: log => { again.push(log.args[0]); } });
     console.warn('una vez');
     assert.deepEqual(again, ['una vez']);
     assert.equal(logs2.includes('una vez'), false);
@@ -166,4 +167,33 @@ test('captureConsole envía sin repetir, sin ciclos y se puede quitar', async ()
   });
   assert.equal(prints.filter(item => item[1] === 'hola').length, 1);
   assert.equal(prints.filter(item => item[1] === 'una vez').length, 1);
+});
+
+test('console propia: imprime a tu manera, vacía no imprime, y se envía igual', async () => {
+  const shown = [];
+  const logs = [];
+  const error = new Error('x');
+  const send = log => { logs.push(log); };
+  const prints = await capturePrints(() => {
+    const L = createLogger({ send, extra: { app: 'a' }, console: (type, args, extra) => { shown.push([type, args, extra]); } });
+    L.with({ screen: 'Pago' }).error(error, 1);
+    createLogger({ send, console: () => {} }).log('callado');
+    createLogger({ send, console: false }).log('callado');
+    assert.doesNotThrow(() => createLogger({ send, console: () => { throw new Error('ups'); } }).log('sigue'));
+    // Imprimir con console desde tu función no se envía dos veces.
+    const captured = createLogger({ send, captureConsole: true, console: (type, args) => console.log(type, ...args) });
+    captured.info('una vez');
+    captured.stop();
+  });
+  assert.equal(shown[0][1][0], error);
+  assert.deepEqual([shown[0][0], shown[0][2]], ['error', { app: 'a', screen: 'Pago' }]);
+  assert.deepEqual(logs.map(log => log.args.at(-1)), [1, 'callado', 'callado', 'sigue', 'una vez']);
+  assert.deepEqual(prints, [['warn', '[ex-logger] your console function failed: ups'], ['log', 'info', 'una vez']]);
+});
+
+test('send apagado según el ambiente', () => {
+  const sent = [];
+  for (const send of [false, null, undefined, [false, undefined]]) assert.doesNotThrow(() => createLogger({ console: false, send }).log('a'));
+  createLogger({ console: false, send: [false, log => sent.push(log.type)] }).log('a');
+  assert.deepEqual(sent, ['log']);
 });
