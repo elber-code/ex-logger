@@ -271,15 +271,30 @@ L.setExtra({ userId: 7 });                 // de aquí en adelante, por ejemplo 
 L.with({ order: 25 }).info('Confirmado');  // solo aquí
 ```
 
-`L.with()` regresa otro logger completo. Guárdalo y todo lo que salga de él lleva los mismos datos, por ejemplo uno por pantalla:
+### Un extra para toda una vista
 
-```ts
-export const cardLog = L.with({ screen: 'Card' });
+`L.with()` regresa otro logger completo. Créalo una vez al inicio de la vista y todo lo que salga de él lleva los mismos datos, sin repetirlos:
 
-cardLog.log('Abierta');                   // extra: { screen: 'Card' }
-cardLog.error(error);                     // extra: { screen: 'Card' }
-cardLog.with({ id: 25 }).payment('Pago'); // extra: { screen: 'Card', id: 25 }
+```tsx
+import { L } from './logger';
+
+const log = L.with({ screen: 'Card' });
+
+export function CardScreen() {
+  const pay = async () => {
+    log.info('Pagando');                       // extra: { screen: 'Card' }
+    try {
+      await sendPayment();
+      log.with({ id: 25 }).payment('Pagado');  // extra: { screen: 'Card', id: 25 }
+    } catch (error) {
+      log.error(error);                        // extra: { screen: 'Card' }
+    }
+  };
+  // …
+}
 ```
+
+Cada vista puede tener el suyo y no se mezclan. Expórtalo si lo usas en varios archivos.
 
 ## Lo demás de `createLogger`
 

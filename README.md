@@ -271,15 +271,30 @@ L.setExtra({ userId: 7 });                // from now on, for example after sign
 L.with({ order: 25 }).info('Confirmed');  // only here
 ```
 
-`L.with()` returns another complete logger. Keep it, and everything that comes from it has the same data, for example one per screen:
+### One extra for a whole screen
 
-```ts
-export const cardLog = L.with({ screen: 'Card' });
+`L.with()` returns another complete logger. Create it once at the top of the screen, and everything that comes from it has the same data, with no need to repeat it:
 
-cardLog.log('Opened');                    // extra: { screen: 'Card' }
-cardLog.error(error);                     // extra: { screen: 'Card' }
-cardLog.with({ id: 25 }).payment('Paid'); // extra: { screen: 'Card', id: 25 }
+```tsx
+import { L } from './logger';
+
+const log = L.with({ screen: 'Card' });
+
+export function CardScreen() {
+  const pay = async () => {
+    log.info('Paying');                      // extra: { screen: 'Card' }
+    try {
+      await sendPayment();
+      log.with({ id: 25 }).payment('Paid');  // extra: { screen: 'Card', id: 25 }
+    } catch (error) {
+      log.error(error);                      // extra: { screen: 'Card' }
+    }
+  };
+  // …
+}
 ```
+
+Each screen can have its own, and they do not mix. Export it if you use it in several files.
 
 ## The rest of `createLogger`
 
