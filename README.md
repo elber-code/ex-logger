@@ -169,6 +169,21 @@ createLogger({
 | To receive them in groups, with a queue and retries | `send: batch(logs => …)` |
 | To send them to several places | `send: [http({ url }), log => …]` |
 
+Each log already has everything, also the extra data:
+
+```ts
+send: log => {
+  log.type;     // 'payment', the method you used
+  log.message;  // the text
+  log.data;     // the objects you passed
+  log.error;    // { name, message, stack }, if there was an error
+  log.context;  // the extra data: L.with(), L.setContext() and context
+  log.name;     // what your prepare adds, such as a name
+}
+```
+
+In `batch`, `logs` is a list of those same logs.
+
 With `batch` you make one like `http`, your way, and use it wherever you want:
 
 ```ts
