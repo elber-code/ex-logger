@@ -9,6 +9,23 @@ Set the URL and the headers, and use `L.info()` instead of `console.info()`. No 
 
 > **Spanish docs:** [README_ES.md](./README_ES.md)
 
+## Contents
+
+**Start with your project:** [Expo](#expo) · [React Native](#react-native) · [Web](#web) · [Node](#node)
+
+- [Preview](#preview)
+- [Quick start](#quick-start)
+- [What you can pass](#what-you-can-pass)
+- [Your own types](#your-own-types)
+- [Sending: `http`](#sending-http)
+- [Your own `send`](#your-own-send) · [Saving them to a file](#saving-them-to-a-file)
+- [Where it prints and where it sends](#where-it-prints-and-where-it-sends)
+- [Prepare what is sent](#prepare-what-is-sent)
+- [Interceptors](#interceptors)
+- [More data in every log](#more-data-in-every-log) · [One extra for a whole screen](#one-extra-for-a-whole-screen)
+- [The rest of `createLogger`](#the-rest-of-createlogger)
+- [Good to know](#good-to-know)
+
 ---
 
 ## Preview
@@ -45,14 +62,14 @@ export const L = createLogger({
     payment: { icon: '💳' },
   },
   send: http({
-    url: process.env.EXPO_PUBLIC_LOGS_URL,
+    url: 'https://my-api.com/logs',
     headers: { Authorization: 'Bearer …' },
     retry: 3,
   }),
 });
 ```
 
-`EXPO_PUBLIC_…` is only for Expo. In plain React Native, put the URL there as text or read it from your own config: `url: 'https://my-api.com/logs'`. The command already creates the right file for each one.
+To read the URL from your `.env`, see [your platform](#on-each-platform).
 
 And use it in the whole app:
 
@@ -85,6 +102,65 @@ Your server receives a `POST` with `{ "logs": [ … ] }`. Each log looks like th
 - `type` is the method you used.
 - `args` is what you passed, in the same order.
 - `extra` is the data of [`L.with`](#more-data-in-every-log). It is only there if there is any.
+
+## On each platform
+
+The library is the same and knows where it is running. Only two things change: where you get the URL, and how you know you are in development.
+
+### Expo
+
+Works in Expo Go, with nothing to compile. In your `.env`: `EXPO_PUBLIC_LOGS_URL=https://my-api.com/logs`
+
+```ts
+export const L = createLogger({
+  console: __DEV__,
+  captureErrors: true,
+  send: http({ url: process.env.EXPO_PUBLIC_LOGS_URL }),
+});
+```
+
+### React Native
+
+It also works without Expo, and there is no native code to touch. React Native does not read `.env` by itself, so put the URL as text or read it from your own config:
+
+```ts
+export const L = createLogger({
+  console: __DEV__,
+  captureErrors: true,
+  send: http({ url: 'https://my-api.com/logs' }),
+});
+```
+
+In Expo and React Native, add `storage: AsyncStorage` to `http` if you want the logs to survive closing the app.
+
+### Web
+
+It does not depend on any framework. With Vite, in your `.env`: `VITE_LOGS_URL=https://my-api.com/logs`
+
+```ts
+export const L = createLogger({
+  console: import.meta.env.DEV,
+  captureErrors: true,
+  send: http({ url: import.meta.env.VITE_LOGS_URL, storage: localStorage }),
+});
+```
+
+- Your server must allow CORS.
+- Waiting logs are sent when the user closes or changes the tab.
+- In Next.js use `process.env.NEXT_PUBLIC_LOGS_URL` and `storage: globalThis.localStorage`, because the code also runs on the server.
+
+### Node
+
+```ts
+export const L = createLogger({
+  console: process.env.NODE_ENV !== 'production',
+  captureErrors: true,
+  send: http({ url: process.env.LOGS_URL }),
+});
+```
+
+- With `captureErrors`, an error that closes the program waits up to 2 seconds to be sent. Then Node prints it and closes as usual.
+- Before `process.exit()`, use `await L.flush()`.
 
 ## What you can pass
 
@@ -216,7 +292,7 @@ The console and the sending are separate, and each one can be turned off:
 | To print your way | `console: (type, args, extra) => …`. An empty function prints nothing |
 | To send only in production | `send: !__DEV__ && http({ url })` |
 
-`__DEV__` belongs to React Native. On the web with Vite use `import.meta.env.DEV`, and in Node or Next.js, `process.env.NODE_ENV !== 'production'`.
+`__DEV__` belongs to Expo and React Native. On the web and Node, see [your platform](#on-each-platform).
 
 ## Prepare what is sent
 
@@ -319,8 +395,6 @@ Each screen can have its own, and they do not mix. Export it if you use it in se
 - **Duplicates**: if the server saves the logs but its answer is lost, they are sent again with the same `id`. Use it to ignore repeated ones.
 - **Crashes**: an error that closes the app may not have time to be sent. With `storage`, it is more likely to arrive the next time the app opens.
 - **Line numbers**: the console shows the line of the logger, not yours.
-- **Web**: it works with React, Vue or no framework. Your server must allow CORS, and `localStorage` works as `storage`.
-- **Node**: with `captureErrors`, an error that closes the program waits up to 2 seconds to be sent, and then Node prints it and closes as usual. Before `process.exit()`, use `await L.flush()`.
 
 ## License
 
