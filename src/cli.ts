@@ -10,7 +10,13 @@ const HELP = `
   It never replaces a file.
 `;
 
-const TEMPLATE = `import { createLogger, http } from '@elberpg/ex-logger';
+// Solo Expo lee EXPO_PUBLIC_… del .env. En otro proyecto la URL quedaría vacía sin que se note.
+const EXPO_URL = `// In your .env file: EXPO_PUBLIC_LOGS_URL=https://my-api.com/logs
+    url: process.env.EXPO_PUBLIC_LOGS_URL,`;
+const PLAIN_URL = `// Where your logs go, such as https://my-api.com/logs. While it is empty, nothing is sent.
+    url: '',`;
+
+const template = (expo: boolean): string => `import { createLogger, http } from '@elberpg/ex-logger';
 
 export const L = createLogger({
   // Your own types: L.payment('Paid', { id: 25 })
@@ -20,8 +26,7 @@ export const L = createLogger({
   // Your own fields in what is sent. The console does not change.
   // prepare: log => ({ errorType: log.error?.name }),
   send: http({
-    // In your .env file: EXPO_PUBLIC_LOGS_URL=https://my-api.com/logs
-    url: process.env.EXPO_PUBLIC_LOGS_URL,
+    ${expo ? EXPO_URL : PLAIN_URL}
     headers: {
       // Authorization: 'Bearer …',
     },
@@ -37,19 +42,19 @@ function main(args: string[]): void {
   }
   if (!fs.existsSync('package.json')) throw new Error('there is no package.json here. Run this in the folder of your app.');
 
+  const { dependencies = {} } = JSON.parse(fs.readFileSync('package.json', 'utf8')) as { dependencies?: Record<string, string> };
   const extension = fs.existsSync('tsconfig.json') ? 'ts' : 'js';
   const file = args[0] ?? path.join(fs.existsSync('src') ? 'src' : '', `logger.${extension}`);
   if (!/\.[jt]sx?$/.test(file)) throw new Error(`"${file}" must end in .ts or .js`);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   try {
-    fs.writeFileSync(file, TEMPLATE, { flag: 'wx' });
+    fs.writeFileSync(file, template('expo' in dependencies), { flag: 'wx' });
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw new Error(`${file} already exists, so it was not changed.`);
     throw error;
   }
 
   console.log(`\n  Created ${file}\n\n  Use it anywhere in your app:\n\n    import { L } from './${path.basename(file).replace(/\.\w+$/, '')}';\n    L.info('Hello');\n`);
-  const { dependencies = {} } = JSON.parse(fs.readFileSync('package.json', 'utf8')) as { dependencies?: Record<string, string> };
   if (!dependencies['@elberpg/ex-logger']) console.log('  Install the library too: npm install @elberpg/ex-logger\n');
 }
 

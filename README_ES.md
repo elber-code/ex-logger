@@ -52,6 +52,8 @@ export const L = createLogger({
 });
 ```
 
+`EXPO_PUBLIC_…` es solo de Expo. En React Native puro, pon ahí la URL como texto o léela de tu propia configuración: `url: 'https://mi-api.com/logs'`. El comando ya crea el archivo correcto para cada uno.
+
 Y úsalo en toda la app:
 
 ```ts

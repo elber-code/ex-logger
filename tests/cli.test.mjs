@@ -19,11 +19,16 @@ test('crea logger.ts donde toca y nunca reemplaza', () => {
     assert.match(run().stdout, /npm install @elberpg\/ex-logger/);
     const file = path.join(root, 'src/logger.ts');
     assert.match(fs.readFileSync(file, 'utf8'), /export const L = createLogger/);
+    assert.match(fs.readFileSync(file, 'utf8'), /url: '',/);
+    assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /EXPO_PUBLIC/);
     fs.writeFileSync(file, 'mío');
     assert.equal(run().status, 1);
     assert.equal(fs.readFileSync(file, 'utf8'), 'mío');
     assert.equal(run('utils/log.ts').status, 0);
     assert.ok(fs.existsSync(path.join(root, 'utils/log.ts')));
+    fs.writeFileSync(path.join(root, 'package.json'), '{"dependencies":{"expo":"*"}}');
+    assert.equal(run('expo.ts').status, 0);
+    assert.match(fs.readFileSync(path.join(root, 'expo.ts'), 'utf8'), /url: process\.env\.EXPO_PUBLIC_LOGS_URL,/);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

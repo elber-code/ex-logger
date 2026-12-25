@@ -52,6 +52,8 @@ export const L = createLogger({
 });
 ```
 
+`EXPO_PUBLIC_…` is only for Expo. In plain React Native, put the URL there as text or read it from your own config: `url: 'https://my-api.com/logs'`. The command already creates the right file for each one.
+
 And use it in the whole app:
 
 ```ts

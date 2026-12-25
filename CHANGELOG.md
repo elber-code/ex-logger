@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.1
+
+- `npx @elberpg/ex-logger` no longer writes an `EXPO_PUBLIC_` variable in projects without Expo, where it is always empty and nothing was sent.
+
 ## 1.0.0
 
 - First release.
