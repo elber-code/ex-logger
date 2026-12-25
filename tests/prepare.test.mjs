@@ -40,6 +40,21 @@ test('reemplaza un campo, oculta lo privado y va antes de los interceptores', ()
   assert.deepEqual(logs[0].user, { password: '[hidden]', id: 1 });
 });
 
+test('recibe args y lo de with tal como se pasaron', async () => {
+  const calls = [];
+  const user = new (class User { id = 7; })();
+  const { logs, L } = collect({ context: { app: 'x' }, prepare: (log, args, extra) => { calls.push([args, extra]); return { name: extra.name ?? 'tienda' }; } });
+  const args = [{ a: 1 }, null, [1], 5];
+  L.with({ user }).with({ name: 'pagos' }).log(...args);
+  L.log();
+  assert.deepEqual(calls[0][0], args);
+  assert.equal(calls[0][0][0], args[0]);
+  assert.equal(calls[0][1].user, user);
+  assert.deepEqual(logs.map(log => log.name), ['pagos', 'tienda']);
+  assert.deepEqual(logs[0].context, { app: 'x', user: { id: 7 }, name: 'pagos' });
+  assert.deepEqual(calls[1], [[], {}]);
+});
+
 test('si falla o no devuelve nada, el log llega igual', async () => {
   const broken = collect({ prepare: () => { throw new Error('ups'); } });
   const prints = await capturePrints(() => { broken.L.info('a'); broken.L.info('b'); });

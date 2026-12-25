@@ -81,6 +81,25 @@ Tu servidor recibe un `POST` con `{ "logs": [ … ] }`. Cada log es así:
 
 Si los hay, se agregan `error` (nombre, mensaje y stack) y `context`.
 
+## Qué puedes pasarle
+
+Lo mismo que a `console.log`: cualquier cosa, cuantas quieras y en cualquier orden.
+
+```ts
+L.log(user);
+L.info('Total', 5, [1, 2], { id: 25 });
+L.error(error);
+L.with({ screen: 'Pago' }).log(response, null, items);
+```
+
+| Lo que pasas | A dónde va |
+|---|---|
+| Textos, números, booleanos, `null`, `undefined` | `message`, juntos. Queda vacío si no hay ninguno |
+| Objetos, listas, `Map`, fechas, `FormData`, `Response`, funciones… | `data`: el valor si es uno, una lista si son varios |
+| El primer error | `error`. Si hay más, van en `data` |
+
+Lo muy grande se resume para no frenar la app: hasta 100 elementos por lista y 6 niveles, o menos niveles si hay más de 1000 objetos, como en un evento de React. Los archivos y bytes no se envían, solo qué son.
+
 ---
 
 ## Tus propios tipos
@@ -137,28 +156,29 @@ Lo que esté esperando también se envía cuando el usuario sale de la app.
 
 ```ts
 createLogger({
-  prepare: (log, args) => ({
-    name: 'tienda',
+  prepare: (log, args, extra) => ({
+    name: extra.name ?? 'tienda',
     errorType: args.some(arg => arg instanceof ApiError) ? 'api' : log.error?.name,
   }),
   send: http({ url }),
 });
 
 L.error('No se pudo pagar', error);
+L.with({ name: 'pagos' }).error('No se pudo pagar', error); // name: 'pagos'
 ```
 
-Tu servidor recibe el log de siempre más lo tuyo:
+Tu servidor recibe el log de siempre más lo tuyo. El primero queda así:
 
 ```json
 { "type": "error", "message": "No se pudo pagar", "name": "tienda", "errorType": "api", … }
 ```
 
-- `args` es lo que recibió la llamada, sin tocar. Sirve para revisar la clase de un error.
+- `log` es el log ya armado. `args` es la lista de lo que recibió la llamada, de cualquier tipo y sin tocar. `extra` es lo que recibió [`L.with`](#más-datos-en-cada-log), o `{}`.
 - Si devuelves un campo que ya existe, como `message`, lo reemplaza. Lo que sea `undefined` no se agrega.
 - Se ejecuta una vez, al crear el log, y no en cada reintento. No puede ser async.
 - Si falla, el log se envía sin lo agregado. Las claves privadas también se ocultan aquí.
 
-Para agregar algo solo en una llamada, usa [`L.with`](#más-datos-en-cada-log). Para cambiar el formato del envío completo, usa `body`.
+Para cambiar el formato del envío completo, usa `body`.
 
 ## Interceptores
 

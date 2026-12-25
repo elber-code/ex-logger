@@ -97,11 +97,12 @@ export function createLogger<T extends string = never>(options: LoggerOptions<T>
     const targets = destinations.filter(target => accepts(target, type, current));
     if (targets.length === 0 && interceptors.length === 0) return;
 
+    const isObject = (arg: unknown) => (typeof arg === 'object' && arg !== null) || typeof arg === 'function';
     const error = args.find((arg): arg is Error => arg instanceof Error);
-    const objects = args.filter(arg => arg !== error && arg !== undefined && (typeof arg === 'object' ? arg !== null : typeof arg === 'function'));
-    const texts = args.filter(arg => arg !== error && !objects.includes(arg));
+    const objects = args.filter(arg => isObject(arg) && arg !== error);
+    const texts = args.filter(arg => !isObject(arg));
     const base = typeof options.context === 'function' ? options.context() : options.context;
-    const context = toPlain({ ...base, ...shared, ...own }, isPrivate) as Context;
+    const context = toPlain({ ...base, ...shared, ...own }, isPrivate) as Record<string, unknown>;
 
     let log: LogEntry = {
       id: createId(),
@@ -117,7 +118,7 @@ export function createLogger<T extends string = never>(options: LoggerOptions<T>
     };
     if (options.prepare) {
       try {
-        log = { ...log, ...(toPlain(options.prepare(log, args) ?? {}, isPrivate) as Partial<LogEntry>) };
+        log = { ...log, ...(toPlain(options.prepare(log, args, own as Record<string, unknown>) ?? {}, isPrivate) as Partial<LogEntry>) };
       } catch (failure) {
         // Si falla, el log se envía sin lo agregado: es mejor que perderlo.
         warnOnce('prepare failed', failure);

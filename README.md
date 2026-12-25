@@ -81,6 +81,25 @@ Your server receives a `POST` with `{ "logs": [ … ] }`. Each log looks like th
 
 `error` (name, message and stack) and `context` are added when there are any.
 
+## What you can pass
+
+The same as `console.log`: anything, as many as you want and in any order.
+
+```ts
+L.log(user);
+L.info('Total', 5, [1, 2], { id: 25 });
+L.error(error);
+L.with({ screen: 'Checkout' }).log(response, null, items);
+```
+
+| What you pass | Where it goes |
+|---|---|
+| Texts, numbers, booleans, `null`, `undefined` | `message`, joined. Empty if there are none |
+| Objects, lists, `Map`, dates, `FormData`, `Response`, functions… | `data`: the value if there is one, a list if there are more |
+| The first error | `error`. Any others go in `data` |
+
+Very large values are shortened so they do not slow the app down: up to 100 items per list and 6 levels, or fewer levels above 1000 objects, as in a React event. Files and bytes are not sent, only what they are.
+
 ---
 
 ## Your own types
@@ -137,28 +156,29 @@ Waiting logs are also sent when the user leaves the app.
 
 ```ts
 createLogger({
-  prepare: (log, args) => ({
-    name: 'shop',
+  prepare: (log, args, extra) => ({
+    name: extra.name ?? 'shop',
     errorType: args.some(arg => arg instanceof ApiError) ? 'api' : log.error?.name,
   }),
   send: http({ url }),
 });
 
 L.error('Could not pay', error);
+L.with({ name: 'payments' }).error('Could not pay', error); // name: 'payments'
 ```
 
-Your server receives the usual log plus yours:
+Your server receives the usual log plus yours. The first one looks like this:
 
 ```json
 { "type": "error", "message": "Could not pay", "name": "shop", "errorType": "api", … }
 ```
 
-- `args` is what the call received, untouched. Use it to check the class of an error.
+- `log` is the finished log. `args` is the list of what the call received, of any type and untouched. `extra` is what [`L.with`](#more-data-in-every-log) received, or `{}`.
 - If you return a field that already exists, such as `message`, it is replaced. Anything `undefined` is not added.
 - It runs once, when the log is created, not on every retry. It cannot be async.
 - If it fails, the log is sent without your fields. Private keys are hidden here too.
 
-To add something to a single call, use [`L.with`](#more-data-in-every-log). To change the format of the whole request, use `body`.
+To change the format of the whole request, use `body`.
 
 ## Interceptors
 

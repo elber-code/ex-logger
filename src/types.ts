@@ -11,9 +11,9 @@ export interface LogEntry {
   /** Name of the method: `info`, `error` or one of yours, such as `payment`. */
   type: string;
   level: Level;
-  /** Texts, numbers and booleans of the call, joined. */
+  /** Texts, numbers and other simple values of the call, joined. Empty if there are none. */
   message: string;
-  /** Objects of the call: the object itself if there is one, a list if there are more. */
+  /** Objects, lists and functions of the call: the value itself if there is one, a list if there are more. */
   data?: unknown;
   /** First error of the call. */
   error?: { name: string; message: string; stack?: string; [key: string]: unknown };
@@ -27,10 +27,16 @@ export interface LogEntry {
 
 /**
  * Returns what to add to each log before it is sent: `log => ({ errorType: log.error?.name })`.
- * A field that already exists, such as `message`, is replaced. `args` is what the call received,
- * untouched, for example to check the class of an error.
+ * A field that already exists, such as `message`, is replaced.
+ *
+ * - `args`: what the call received, of any type and untouched.
+ * - `extra`: what `L.with()` received, or `{}`.
  */
-export type Prepare = (log: Readonly<LogEntry>, args: readonly unknown[]) => Record<string, unknown> | null | void;
+export type Prepare = (
+  log: Readonly<LogEntry>,
+  args: readonly unknown[],
+  extra: Readonly<Record<string, unknown>>,
+) => Fields | null | void;
 
 export interface LogType {
   /** How serious it is. `info` by default. */
@@ -59,4 +65,7 @@ export interface Destination extends Filter {
   stop?(): void;
 }
 
-export type Context = Record<string, unknown>;
+/** Any object, but not a promise: nothing here waits. */
+export type Fields = Record<string, unknown> | (object & { then?: undefined });
+
+export type Context = Fields;

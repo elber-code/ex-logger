@@ -7,6 +7,7 @@
 - `http`: ready-made sender with URL, headers (fixed or from a function), batches, timeout and configurable retries.
 - `batch`: the same queue and retries for your own function.
 - `prepare` adds your own fields, such as a name or the kind of error, to what is sent.
+- Accepts anything `console.log` does, of any type and in any order, without slowing the app down with huge objects.
 - Interceptors to look at, change or discard each log.
 - Works offline: logs wait in memory, or in `storage` to survive closing the app.
 - Private data is hidden in what is sent.
