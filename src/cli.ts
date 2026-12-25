@@ -25,6 +25,7 @@ export const L = createLogger({
   },
   // Your own fields in what is sent. The console does not change.
   // prepare: log => ({ errorType: log.error?.name }),
+  // It can also be your own function: send: log => myService(log),
   send: http({
     ${expo ? EXPO_URL : PLAIN_URL}
     headers: {

@@ -152,6 +152,42 @@ http({
 
 Lo que esté esperando también se envía cuando el usuario sale de la app.
 
+## Tu propio `send`
+
+`http` ya viene hecho, pero `send` puede ser lo que tú quieras: una función que recibe cada log.
+
+```ts
+createLogger({
+  send: log => myAnalytics.track(log.type, log),
+});
+```
+
+| Quieres… | Usa |
+|---|---|
+| Recibir los logs uno por uno | `send: log => …` |
+| Lo mismo, pero solo algunos | `send: { level: 'error', send: log => … }`, o con `only: ['payment']` |
+| Recibirlos en grupo, con cola y reintentos | `send: batch(logs => …)` |
+| Enviarlos a varios lugares | `send: [http({ url }), log => …]` |
+
+Con `batch` haces uno como `http`, a tu manera, y lo usas donde quieras:
+
+```ts
+import { batch, createLogger, type LogEntry } from '@elberpg/ex-logger';
+
+const discord = (url: string) =>
+  batch((logs: LogEntry[]) => fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ content: logs.map(log => `${log.type}: ${log.message}`).join('\n') }),
+  }), { level: 'error', retry: 3 });
+
+createLogger({ send: discord('https://…') });
+```
+
+- **Regresa la respuesta o la promesa.** Así `batch` sabe si falló y lo vuelve a intentar, con las mismas reglas que `http`. Funciona con `fetch`, `axios` o cualquier función que lance un error.
+- `batch` acepta las opciones de `http` para la cola, los reintentos y los filtros, desde `retry` hasta `onError`.
+- Una función sola no reintenta. Si falla, avisa una vez en la consola y tu app sigue.
+
 ## Preparar lo que se envía
 
 `prepare` recibe cada log y devuelve lo que quieres agregarle: un nombre, el tipo de error o lo que necesites. Tú sigues escribiendo un log normal y la consola no cambia.
@@ -195,24 +231,6 @@ createLogger({
   send: http({ url }),
 });
 ```
-
-## Enviarlo a tu manera
-
-`send` también acepta una función, o una lista con varios destinos:
-
-```ts
-import { batch, createLogger, http } from '@elberpg/ex-logger';
-
-createLogger({
-  send: [
-    log => myAnalytics.track(log.type, log),       // uno por uno
-    batch(logs => axios.post('/logs', logs)),      // tu cliente, con cola y reintentos
-    http({ url: alertsUrl, level: 'error' }),      // solo errores
-  ],
-});
-```
-
-`batch` acepta las mismas opciones que `http` para la cola y los reintentos. Si tu función lanza un error, se vuelve a intentar.
 
 ## Más datos en cada log
 

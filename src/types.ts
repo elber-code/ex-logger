@@ -58,6 +58,7 @@ export interface Filter {
   only?: string[];
 }
 
+/** Your own destination, for example `{ level: 'error', send: log => … }`. */
 export interface Destination extends Filter {
   send(log: LogEntry): unknown;
   /** Sends what is waiting. */

@@ -152,6 +152,42 @@ http({
 
 Waiting logs are also sent when the user leaves the app.
 
+## Your own `send`
+
+`http` is ready to use, but `send` can be anything you want: a function that receives each log.
+
+```ts
+createLogger({
+  send: log => myAnalytics.track(log.type, log),
+});
+```
+
+| You want… | Use |
+|---|---|
+| To receive the logs one by one | `send: log => …` |
+| The same, but only some of them | `send: { level: 'error', send: log => … }`, or with `only: ['payment']` |
+| To receive them in groups, with a queue and retries | `send: batch(logs => …)` |
+| To send them to several places | `send: [http({ url }), log => …]` |
+
+With `batch` you make one like `http`, your way, and use it wherever you want:
+
+```ts
+import { batch, createLogger, type LogEntry } from '@elberpg/ex-logger';
+
+const discord = (url: string) =>
+  batch((logs: LogEntry[]) => fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ content: logs.map(log => `${log.type}: ${log.message}`).join('\n') }),
+  }), { level: 'error', retry: 3 });
+
+createLogger({ send: discord('https://…') });
+```
+
+- **Return the response or the promise.** That is how `batch` knows it failed and tries again, with the same rules as `http`. It works with `fetch`, `axios` or any function that throws.
+- `batch` takes the options of `http` for the queue, retries and filters, from `retry` to `onError`.
+- A plain function does not retry. If it fails, it warns once in the console and your app goes on.
+
 ## Prepare what is sent
 
 `prepare` receives each log and returns what you want to add to it: a name, the kind of error or anything you need. You keep writing a normal log and the console does not change.
@@ -195,24 +231,6 @@ createLogger({
   send: http({ url }),
 });
 ```
-
-## Sending it your way
-
-`send` also accepts a function, or a list with several destinations:
-
-```ts
-import { batch, createLogger, http } from '@elberpg/ex-logger';
-
-createLogger({
-  send: [
-    log => myAnalytics.track(log.type, log),       // one by one
-    batch(logs => axios.post('/logs', logs)),      // your client, with queue and retries
-    http({ url: alertsUrl, level: 'error' }),      // only errors
-  ],
-});
-```
-
-`batch` accepts the same options as `http` for the queue and the retries. If your function throws, it is tried again.
 
 ## More data in every log
 

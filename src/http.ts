@@ -1,5 +1,6 @@
 import { batch, type BatchOptions } from './batch';
 import { warnOnce } from './console';
+import { checkResponse } from './response';
 import type { Destination, LogEntry } from './types';
 
 type Headers = Record<string, string>;
@@ -15,20 +16,6 @@ export interface HttpOptions extends BatchOptions {
   body?: (logs: LogEntry[]) => unknown;
   /** Longest wait for an answer, in ms. 10000 by default. */
   timeout?: number;
-}
-
-export class HttpError extends Error {
-  constructor(readonly status: number, url: string, readonly retryAfter?: number) {
-    super(`${url} answered ${status}`);
-    this.name = 'HttpError';
-  }
-}
-
-function readRetryAfter(response: Response): number | undefined {
-  const value = response.headers?.get?.('retry-after');
-  if (!value) return undefined;
-  const wait = Number.isNaN(Number(value)) ? Date.parse(value) - Date.now() : Number(value) * 1000;
-  return Number.isNaN(wait) ? undefined : Math.max(0, wait);
 }
 
 /** Sends the logs to a URL with `fetch`, in batches and with retries. */
@@ -54,7 +41,7 @@ export function http(options: HttpOptions): Destination {
         // Deja terminar el envío al cerrar la página. Los navegadores lo limitan a 64 KB.
         ...(hidden && text.length < 60_000 ? { keepalive: true } : {}),
       });
-      if (!response.ok) throw new HttpError(response.status, url, readRetryAfter(response));
+      checkResponse(response, url);
     } finally {
       clearTimeout(timer);
     }

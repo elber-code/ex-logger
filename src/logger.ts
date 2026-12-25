@@ -1,5 +1,6 @@
 import { captureConsole, print, warnOnce, type ConsoleMethod } from './console';
 import { onUncaught, platform } from './platform';
+import { checkResponse } from './response';
 import { PRIVATE_KEYS, createRedactor, toPlain, toPlainError } from './serialize';
 import type { BuiltInType, Context, Destination, Filter, Interceptor, Level, LogEntry, LogType, Prepare } from './types';
 
@@ -21,7 +22,10 @@ export type Logger<T extends string = never> = Record<BuiltInType | T, LogMethod
 export interface LoggerOptions<T extends string = never> {
   /** Your own types: `{ payment: { icon: '💳' } }` gives you `L.payment()`. */
   types?: Record<T, LogType> & Partial<Record<BuiltInType, LogType>>;
-  /** Where the logs go: `http()`, `batch()` or a function that receives each log. */
+  /**
+   * Where the logs go: `http()`, your own function `log => …`, `batch(logs => …)` for your own
+   * with a queue and retries, or a list of them.
+   */
   send?: SendTarget | SendTarget[];
   /** Adds your own fields to every log before it is sent. The console does not change. */
   prepare?: Prepare;
@@ -72,7 +76,11 @@ export function createLogger<T extends string = never>(options: LoggerOptions<T>
   if (typeof output === 'string') checkLevel(output, 'console');
 
   const destinations = toList(options.send).map((target): Destination => (typeof target === 'function' ? { send: target } : target));
-  for (const { level: minimum, only } of destinations) {
+  for (const target of destinations) {
+    if (typeof target?.send !== 'function') {
+      throw new Error('[ex-logger] Each send must be a function, http(), batch() or an object with a send function.');
+    }
+    const { level: minimum, only } = target;
     checkLevel(minimum, 'send');
     const unknown = only?.find(type => !types.has(type));
     if (unknown) throw new Error(`[ex-logger] Unknown type "${unknown}" in only. Use one of: ${[...types.keys()].join(', ')}.`);
@@ -132,7 +140,7 @@ export function createLogger<T extends string = never>(options: LoggerOptions<T>
     for (const target of targets) {
       try {
         // Un destino propio puede ser async: su error tampoco debe llegar a la app.
-        Promise.resolve(target.send(log)).catch(failure => warnOnce('a destination failed', failure));
+        Promise.resolve(target.send(log)).then(result => checkResponse(result)).catch(failure => warnOnce('a destination failed', failure));
       } catch (failure) {
         warnOnce('a destination failed', failure);
       }

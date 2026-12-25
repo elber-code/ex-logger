@@ -1,6 +1,7 @@
 export { createLogger } from './logger';
 export type { Logger, LoggerActions, LoggerOptions, LogMethod, SendTarget } from './logger';
-export { http, HttpError } from './http';
+export { http } from './http';
+export { HttpError } from './response';
 export type { HttpOptions } from './http';
 export { batch } from './batch';
 export type { BatchOptions, LogStorage, RetryOptions } from './batch';

@@ -1,5 +1,6 @@
 import { warnOnce } from './console';
 import { onVisibility } from './platform';
+import { checkResponse } from './response';
 import type { Destination, Filter, LogEntry } from './types';
 
 export interface RetryOptions {
@@ -48,7 +49,8 @@ const canRetry = (status: number | undefined) =>
 
 /**
  * Turns a function that sends a list of logs into a destination, with a queue and retries.
- * If the function throws, it is tried again. `http` is made with this.
+ * If the function throws, or returns a `fetch` response that failed, it is tried again.
+ * `http` is made with this.
  */
 export function batch(
   send: (logs: LogEntry[], info: { hidden: boolean }) => unknown,
@@ -123,7 +125,7 @@ export function batch(
   const deliver = async (logs: LogEntry[]): Promise<boolean> => {
     for (let attempt = 0; ; attempt++) {
       try {
-        await send(logs, { hidden });
+        checkResponse(await send(logs, { hidden }));
         return true;
       } catch (error) {
         const status = statusOf(error);
