@@ -43,7 +43,7 @@ function main(args: string[]): void {
   }
   if (!fs.existsSync('package.json')) throw new Error('there is no package.json here. Run this in the folder of your app.');
 
-  const { dependencies = {} } = JSON.parse(fs.readFileSync('package.json', 'utf8')) as { dependencies?: Record<string, string> };
+  const { dependencies = {}, type } = JSON.parse(fs.readFileSync('package.json', 'utf8')) as { dependencies?: Record<string, string>; type?: string };
   const extension = fs.existsSync('tsconfig.json') ? 'ts' : 'js';
   const file = args[0] ?? path.join(fs.existsSync('src') ? 'src' : '', `logger.${extension}`);
   if (!/\.[jt]sx?$/.test(file)) throw new Error(`"${file}" must end in .ts or .js`);
@@ -55,7 +55,10 @@ function main(args: string[]): void {
     throw error;
   }
 
-  console.log(`\n  Created ${file}\n\n  Use it anywhere in your app:\n\n    import { L } from './${path.basename(file).replace(/\.\w+$/, '')}';\n    L.info('Hello');\n`);
+  // Con "type": "module", Node exige la extensión; los demás también la aceptan.
+  const name = path.basename(file);
+  const from = type === 'module' && name.endsWith('.js') ? name : name.replace(/\.\w+$/, '');
+  console.log(`\n  Created ${file}\n\n  Use it anywhere in your app:\n\n    import { L } from './${from}';\n    L.info('Hello');\n`);
   if (!dependencies['@elberpg/ex-logger']) console.log('  Install the library too: npm install @elberpg/ex-logger\n');
 }
 

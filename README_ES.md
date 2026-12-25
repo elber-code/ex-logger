@@ -161,6 +161,7 @@ export const L = createLogger({
 
 - Con `captureErrors`, un error que cierra el programa espera hasta 2 segundos para enviarse. Después Node lo imprime y se cierra como siempre.
 - Antes de `process.exit()`, usa `await L.flush()`.
+- Con `"type": "module"` en tu `package.json`, impórtalo con su extensión: `'./logger.js'`.
 
 ## Qué puedes pasarle
 

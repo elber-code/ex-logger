@@ -13,7 +13,10 @@ test('crea logger.ts donde toca y nunca reemplaza', () => {
   try {
     assert.match(run().stderr, /there is no package\.json/);
     fs.writeFileSync(path.join(root, 'package.json'), '{}');
-    assert.match(run().stdout, /Created logger\.js/);
+    assert.match(run().stdout, /Created logger\.js[^]*from '\.\/logger';/);
+    fs.writeFileSync(path.join(root, 'package.json'), '{"type":"module"}');
+    assert.match(run('esm.js').stdout, /from '\.\/esm\.js';/);
+    assert.match(run('esm.ts').stdout, /from '\.\/esm';/);
     fs.writeFileSync(path.join(root, 'tsconfig.json'), '{}');
     fs.mkdirSync(path.join(root, 'src'));
     assert.match(run().stdout, /npm install @elberpg\/ex-logger/);

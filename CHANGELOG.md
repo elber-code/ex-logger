@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.1
+
+- `npx @elberpg/ex-logger` now suggests `'./logger.js'` in projects with `"type": "module"`, where Node needs the extension.
+
 ## 2.0.0
 
 What is sent is simpler. **Your server receives a different format**, so update it before you upgrade.
