@@ -197,3 +197,18 @@ test('send apagado según el ambiente', () => {
   createLogger({ console: false, send: [false, log => sent.push(log.type)] }).log('a');
   assert.deepEqual(sent, ['log']);
 });
+
+test('un logger guardado de with lleva siempre su extra y no afecta a los demás', () => {
+  const { logs, L } = collect({ types: { payment: {} } });
+  const card = L.with({ screen: 'Card' });
+  const home = L.with({ screen: 'Home' });
+  card.log('a');
+  home.error('b');
+  card.with({ id: 25 }).payment('c');
+  L.setExtra({ userId: 7 });
+  card.warn('d');
+  L.log('e');
+  assert.deepEqual(logs.map(log => log.extra), [
+    { screen: 'Card' }, { screen: 'Home' }, { screen: 'Card', id: 25 }, { userId: 7, screen: 'Card' }, { userId: 7 },
+  ]);
+});

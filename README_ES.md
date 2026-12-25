@@ -271,6 +271,16 @@ L.setExtra({ userId: 7 });                 // de aquí en adelante, por ejemplo 
 L.with({ order: 25 }).info('Confirmado');  // solo aquí
 ```
 
+`L.with()` regresa otro logger completo. Guárdalo y todo lo que salga de él lleva los mismos datos, por ejemplo uno por pantalla:
+
+```ts
+export const cardLog = L.with({ screen: 'Card' });
+
+cardLog.log('Abierta');                   // extra: { screen: 'Card' }
+cardLog.error(error);                     // extra: { screen: 'Card' }
+cardLog.with({ id: 25 }).payment('Pago'); // extra: { screen: 'Card', id: 25 }
+```
+
 ## Lo demás de `createLogger`
 
 | Opción | Por defecto | Qué hace |

@@ -271,6 +271,16 @@ L.setExtra({ userId: 7 });                // from now on, for example after sign
 L.with({ order: 25 }).info('Confirmed');  // only here
 ```
 
+`L.with()` returns another complete logger. Keep it, and everything that comes from it has the same data, for example one per screen:
+
+```ts
+export const cardLog = L.with({ screen: 'Card' });
+
+cardLog.log('Opened');                    // extra: { screen: 'Card' }
+cardLog.error(error);                     // extra: { screen: 'Card' }
+cardLog.with({ id: 25 }).payment('Paid'); // extra: { screen: 'Card', id: 25 }
+```
+
 ## The rest of `createLogger`
 
 | Option | Default | What it does |
