@@ -11,6 +11,8 @@ What is sent is simpler. **Your server receives a different format**, so update 
 - `send` can be `false`, to send only in some environments: `!__DEV__ && http({ url })`.
 - Your own `send` with `fetch`: an answer such as `500` now counts as a failure, so `batch` tries it again. Before, those logs were taken as sent.
 - `npx @elberpg/ex-logger` no longer writes an `EXPO_PUBLIC_` variable in projects without Expo, where it is always empty and nothing was sent.
+- Node: `captureErrors` now works there too, and sends the error before the program closes.
+- Web: an element of the page is sent as `[button#id]`, without the internal data of React.
 - A wrong `send` now says so when the logger is created.
 
 ## 1.0.0

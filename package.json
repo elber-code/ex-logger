@@ -1,7 +1,7 @@
 {
   "name": "@elberpg/ex-logger",
   "version": "2.0.0",
-  "description": "A console that also sends your logs: your own log types, a ready-made fetch sender with headers, batches and retries, and interceptors. For Expo, React Native and web, with no native dependencies.",
+  "description": "A console that also sends your logs: your own log types, a ready-made fetch sender with headers, batches and retries, and interceptors. For Expo, React Native, web and Node, with no native dependencies.",
   "main": "./lib/index.cjs",
   "module": "./lib/index.mjs",
   "types": "./lib/index.d.ts",
@@ -33,7 +33,7 @@
     "test": "node --test \"tests/*.test.mjs\"",
     "prepack": "npm run typecheck && npm run build && npm test"
   },
-  "keywords": ["react-native", "expo", "logger", "logging", "logs", "console", "remote-logging", "fetch", "retry", "interceptor"],
+  "keywords": ["react-native", "expo", "web", "node", "logger", "logging", "logs", "console", "remote-logging", "fetch", "retry", "interceptor"],
   "author": "elberpg",
   "license": "MIT",
   "repository": {

@@ -1,11 +1,11 @@
 # @elberpg/ex-logger
 
-A `console` that also **sends your logs**. For Expo, React Native and web.  
+A `console` that also **sends your logs**. For Expo, React Native, web and Node.  
 Set the URL and the headers, and use `L.info()` instead of `console.info()`. No dependencies and no native code: it works in Expo Go and in plain React Native, and no other library can break it by changing its version.
 
 [![npm version](https://img.shields.io/npm/v/@elberpg/ex-logger.svg)](https://www.npmjs.com/package/@elberpg/ex-logger)
 [![license](https://img.shields.io/npm/l/@elberpg/ex-logger.svg)](./LICENSE)
-[![platform](https://img.shields.io/badge/platform-React%20Native%20%7C%20Expo%20%7C%20Web-blue.svg)](https://reactnative.dev)
+[![platform](https://img.shields.io/badge/platform-React%20Native%20%7C%20Expo%20%7C%20Web%20%7C%20Node-blue.svg)](https://reactnative.dev)
 
 > **Spanish docs:** [README_ES.md](./README_ES.md)
 
@@ -216,6 +216,8 @@ The console and the sending are separate, and each one can be turned off:
 | To print your way | `console: (type, args, extra) => …`. An empty function prints nothing |
 | To send only in production | `send: !__DEV__ && http({ url })` |
 
+`__DEV__` belongs to React Native. On the web with Vite use `import.meta.env.DEV`, and in Node or Next.js, `process.env.NODE_ENV !== 'production'`.
+
 ## Prepare what is sent
 
 `prepare` receives each log and returns what you want to add to it: a name, the kind of error or anything you need. You keep writing a normal log and the console does not change.
@@ -317,7 +319,8 @@ Each screen can have its own, and they do not mix. Export it if you use it in se
 - **Duplicates**: if the server saves the logs but its answer is lost, they are sent again with the same `id`. Use it to ignore repeated ones.
 - **Crashes**: an error that closes the app may not have time to be sent. With `storage`, it is more likely to arrive the next time the app opens.
 - **Line numbers**: the console shows the line of the logger, not yours.
-- **Web**: your server must allow CORS. `localStorage` works as `storage`.
+- **Web**: it works with React, Vue or no framework. Your server must allow CORS, and `localStorage` works as `storage`.
+- **Node**: with `captureErrors`, an error that closes the program waits up to 2 seconds to be sent, and then Node prints it and closes as usual. Before `process.exit()`, use `await L.flush()`.
 
 ## License
 

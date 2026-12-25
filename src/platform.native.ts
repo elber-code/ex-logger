@@ -26,7 +26,7 @@ interface NativeGlobals {
   };
 }
 
-export function onUncaught(listener: (error: unknown, fatal: boolean) => void): () => void {
+export function onUncaught(listener: (error: unknown, fatal: boolean) => unknown): () => void {
   const { ErrorUtils, HermesInternal } = globalThis as NativeGlobals;
   let active = true;
 

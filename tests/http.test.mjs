@@ -45,19 +45,21 @@ describe('envío', { concurrency: 1 }, () => {
 
   test('junta por cantidad y por tiempo, y un error no espera', async () => {
     const server = await start();
-    const L = loggerTo(server.url, { size: 3, every: 60 });
+    const L = loggerTo(server.url, { size: 3, every: 400 });
+    const arrives = async (text, limit) => {
+      const end = performance.now() + limit;
+      while (!server.received().includes(text) && performance.now() < end) await wait(5);
+      return server.received().includes(text);
+    };
     L.log('1'); L.log('2'); L.log('3'); L.log('4');
-    await wait(30);
+    assert.ok(await arrives('4', 300));
     assert.deepEqual(server.received(), ['1', '2', '3', '4']);
     assert.equal(server.requests.length, 2);
     L.log('5');
-    await wait(25);
-    assert.equal(server.received().includes('5'), false);
-    await wait(70);
-    assert.equal(server.received().includes('5'), true);
+    assert.equal(await arrives('5', 100), false);
+    assert.ok(await arrives('5', 2000));
     L.error('6');
-    await wait(25);
-    assert.equal(server.received().includes('6'), true);
+    assert.ok(await arrives('6', 300), 'no espera los 400 ms');
   });
 
   test('reintenta las veces pedidas, esperando cada vez más, sin repetir ni desordenar', async () => {

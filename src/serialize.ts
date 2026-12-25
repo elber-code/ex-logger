@@ -69,6 +69,11 @@ function copy(value: unknown, walk: Walk, depth: number, parents: unknown[]): un
     if (value instanceof Date) return Number.isNaN(value.getTime()) ? 'Invalid Date' : value.toISOString();
     if (value instanceof RegExp) return String(value);
     if (value instanceof ArrayBuffer || ArrayBuffer.isView(value)) return `[${nameOf(value)} ${value.byteLength} bytes]`;
+    const element = value as { nodeType?: unknown; nodeName?: unknown; id?: unknown };
+    // Un elemento de la página: por dentro solo tiene datos internos de React.
+    if (typeof element.nodeType === 'number' && typeof element.nodeName === 'string') {
+      return `[${element.nodeName.toLowerCase()}${typeof element.id === 'string' && element.id ? `#${element.id}` : ''}]`;
+    }
     if (parents.includes(value)) return '[circular]';
     if (depth >= walk.maxDepth || --walk.left < 0) return Array.isArray(value) ? '[array]' : '[object]';
 

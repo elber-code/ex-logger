@@ -189,7 +189,7 @@ export function createLogger<T extends string = never>(options: LoggerOptions<T>
       // El sistema imprime el mismo error justo después: así no se envía dos veces.
       reporting = true;
       setTimeout(() => { reporting = false; }, 0);
-      if (fatal) void flush();
+      return fatal ? flush() : undefined;
     }));
   }
 

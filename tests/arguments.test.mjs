@@ -29,6 +29,8 @@ test('cualquier otra cosa llega como JSON', () => {
   assert.equal(dataOf(Promise.resolve()), '[Promise]');
   assert.equal(dataOf(new Uint8Array(8)), '[Uint8Array 8 bytes]');
   assert.equal(dataOf(new Blob(['a'])), '[Blob]');
+  const button = { nodeType: 1, nodeName: 'BUTTON', id: 'pay', __reactFiber$x: { return: {} } };
+  assert.deepEqual(dataOf({ target: button, other: { ...button, id: '' } }), { target: '[button#pay]', other: '[button]' });
 });
 
 test('objetos de fetch y formularios, con lo privado oculto', () => {
